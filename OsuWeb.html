@@ -1,0 +1,2589 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>OsuWeb — Masaüstü Ritim Oyunu</title>
+<style>
+  :root {
+    --bg: #0d0e15;
+    --panel: rgba(20, 22, 36, 0.82);
+    --panel-border: rgba(255, 255, 255, 0.1);
+    --pink: #ff4fa3;
+    --cyan: #00e5ff;
+    --purple: #9d4edd;
+    --gold: #ffd166;
+    --green: #06d6a0;
+    --red: #ff4757;
+    --text: #f3f5ff;
+    --muted: #9aa0bc;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
+  html, body {
+    width: 100%; height: 100%; overflow: hidden;
+    background: var(--bg); color: var(--text);
+    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+  }
+
+  body.playing { cursor: none; }
+
+  #gameCanvas {
+    position: fixed; inset: 0; width: 100%; height: 100%;
+    display: block; z-index: 1;
+  }
+
+  /* Ekran Katmanları */
+  .screen {
+    position: fixed; inset: 0; z-index: 10;
+    display: flex; flex-direction: column;
+    opacity: 0; pointer-events: none;
+    transition: opacity 0.25s ease, transform 0.25s ease;
+    transform: scale(0.985);
+  }
+  .screen.active {
+    opacity: 1; pointer-events: auto; transform: scale(1);
+  }
+
+  .glass {
+    background: var(--panel);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border: 1px solid var(--panel-border);
+    border-radius: 16px;
+    box-shadow: 0 12px 40px rgba(0, 0, 0, 0.45);
+  }
+
+  .btn {
+    background: linear-gradient(135deg, rgba(255,79,163,0.18), rgba(0,229,255,0.12));
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    color: var(--text);
+    padding: 12px 24px;
+    border-radius: 12px;
+    font-size: 15px;
+    font-weight: 700;
+    letter-spacing: 0.4px;
+    cursor: pointer;
+    transition: all 0.16s ease;
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  }
+  .btn:hover {
+    transform: translateY(-2px);
+    border-color: var(--pink);
+    box-shadow: 0 0 20px rgba(255, 79, 163, 0.35);
+    background: linear-gradient(135deg, rgba(255,79,163,0.34), rgba(0,229,255,0.22));
+  }
+  .btn:active { transform: translateY(0); }
+  .btn.primary {
+    background: linear-gradient(135deg, var(--pink), var(--purple));
+    border-color: rgba(255,255,255,0.28);
+  }
+  .btn.primary:hover { box-shadow: 0 0 26px rgba(255, 79, 163, 0.55); }
+  .btn.cyan {
+    background: linear-gradient(135deg, rgba(0,229,255,0.25), rgba(157,78,221,0.25));
+    border-color: rgba(0,229,255,0.45);
+  }
+  .btn.danger {
+    background: rgba(255, 71, 87, 0.2);
+    border-color: rgba(255, 71, 87, 0.5);
+  }
+
+  /* 1. ANA MENÜ */
+  #titleScreen {
+    align-items: center; justify-content: center; gap: 28px;
+  }
+  .logo-wrap {
+    position: relative; display: flex; flex-direction: column; align-items: center; cursor: pointer;
+  }
+  .logo-circle {
+    width: 220px; height: 220px; border-radius: 50%;
+    background: radial-gradient(circle at 30% 30%, #ff6eb4, #d62884 55%, #5a189a 100%);
+    border: 7px solid #ffffff;
+    box-shadow: 0 0 50px rgba(255, 79, 163, 0.65), inset 0 0 30px rgba(255,255,255,0.35);
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    transition: transform 0.12s ease, box-shadow 0.2s ease;
+  }
+  .logo-circle:hover {
+    transform: scale(1.06);
+    box-shadow: 0 0 70px rgba(255, 79, 163, 0.85), 0 0 110px rgba(0, 229, 255, 0.35);
+  }
+  .logo-title { font-size: 42px; font-weight: 900; letter-spacing: -1px; text-shadow: 0 4px 16px rgba(0,0,0,0.4); }
+  .logo-sub { font-size: 12px; font-weight: 700; letter-spacing: 3px; opacity: 0.9; margin-top: 2px; }
+  .title-hint { font-size: 13px; color: var(--muted); letter-spacing: 1px; }
+
+  .menu-buttons {
+    display: flex; gap: 14px; flex-wrap: wrap; justify-content: center;
+    max-width: 720px;
+  }
+  .menu-buttons .btn { min-width: 155px; padding: 14px 22px; font-size: 15px; }
+
+  /* 2. ŞARKI SEÇİMİ */
+  #songSelectScreen { padding: 20px 26px; gap: 16px; }
+  .ss-header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 12px 20px;
+  }
+  .ss-header h2 { font-size: 22px; font-weight: 800; display: flex; align-items: center; gap: 10px; }
+  .ss-badge {
+    font-size: 12px; padding: 4px 10px; border-radius: 999px;
+    background: rgba(0,229,255,0.16); color: var(--cyan); border: 1px solid rgba(0,229,255,0.35);
+  }
+
+  .ss-body {
+    flex: 1; display: grid; grid-template-columns: 380px 1fr; gap: 18px; min-height: 0;
+  }
+  .ss-left {
+    padding: 20px; display: flex; flex-direction: column; gap: 16px; overflow-y: auto;
+  }
+  #coverCanvas {
+    width: 100%; height: 170px; border-radius: 12px;
+    border: 1px solid rgba(255,255,255,0.14); display: block;
+  }
+  .song-meta-title { font-size: 24px; font-weight: 900; line-height: 1.15; }
+  .song-meta-sub { font-size: 13px; color: var(--cyan); font-weight: 600; margin-top: 4px; }
+  .meta-grid {
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px;
+  }
+  .meta-box {
+    background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.08);
+    border-radius: 10px; padding: 10px; text-align: center;
+  }
+  .meta-box .lbl { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.7px; }
+  .meta-box .val { font-size: 16px; font-weight: 800; margin-top: 3px; }
+
+  .best-score-card {
+    background: linear-gradient(135deg, rgba(255,79,163,0.12), rgba(0,229,255,0.08));
+    border: 1px solid rgba(255,255,255,0.12);
+    border-radius: 12px; padding: 14px; display: flex; align-items: center; justify-content: space-between;
+  }
+  .grade-pill {
+    width: 48px; height: 48px; border-radius: 12px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 24px; font-weight: 900; background: rgba(0,0,0,0.35);
+    border: 2px solid rgba(255,255,255,0.2);
+  }
+  .grade-SS { color: #ffe66d; border-color: #ffe66d; text-shadow: 0 0 12px #ffe66d; }
+  .grade-S  { color: #ffd166; border-color: #ffd166; text-shadow: 0 0 10px #ffd166; }
+  .grade-A  { color: #06d6a0; border-color: #06d6a0; }
+  .grade-B  { color: #00e5ff; border-color: #00e5ff; }
+  .grade-C  { color: #c77dff; border-color: #c77dff; }
+  .grade-D  { color: #ff4757; border-color: #ff4757; }
+
+  .ss-right {
+    padding: 14px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px;
+  }
+  .ss-right::-webkit-scrollbar { width: 6px; }
+  .ss-right::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.2); border-radius: 6px; }
+
+  .song-card {
+    padding: 14px 18px; border-radius: 14px;
+    background: rgba(255,255,255,0.045);
+    border: 1px solid rgba(255,255,255,0.08);
+    cursor: pointer; transition: all 0.16s ease;
+    display: flex; align-items: center; justify-content: space-between; gap: 14px;
+  }
+  .song-card:hover {
+    background: rgba(255,255,255,0.09); transform: translateX(-4px);
+    border-color: rgba(255,79,163,0.45);
+  }
+  .song-card.selected {
+    background: linear-gradient(135deg, rgba(255,79,163,0.22), rgba(0,229,255,0.14));
+    border-color: var(--pink);
+    box-shadow: 0 0 22px rgba(255,79,163,0.25);
+    transform: translateX(-8px);
+  }
+  .diff-tag {
+    font-size: 11px; font-weight: 800; padding: 3px 9px; border-radius: 999px; text-transform: uppercase;
+  }
+  .diff-Easy   { background: rgba(6,214,160,0.2); color: #06d6a0; }
+  .diff-Normal { background: rgba(0,229,255,0.2); color: #00e5ff; }
+  .diff-Hard   { background: rgba(255,209,102,0.2); color: #ffd166; }
+  .diff-Insane { background: rgba(255,79,163,0.25); color: #ff4fa3; }
+
+  .ss-footer {
+    padding: 12px 18px; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+  }
+  .mods-inline { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .mod-chip {
+    padding: 7px 12px; border-radius: 10px; font-size: 12px; font-weight: 800;
+    background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.14);
+    color: var(--muted); cursor: pointer; transition: all 0.15s ease;
+  }
+  .mod-chip:hover { color: #fff; border-color: rgba(255,255,255,0.35); }
+  .mod-chip.active {
+    background: linear-gradient(135deg, var(--pink), var(--purple));
+    color: #fff; border-color: #fff; box-shadow: 0 0 14px rgba(255,79,163,0.5);
+  }
+
+  /* 3. OYUN İÇİ HUD */
+  #hudLayer {
+    position: fixed; inset: 0; z-index: 8; pointer-events: none;
+    display: none;
+  }
+  #hudLayer.active { display: block; }
+
+  .hud-hp-wrap {
+    position: absolute; top: 18px; left: 22px; width: 280px;
+  }
+  .hud-hp-bg {
+    height: 16px; border-radius: 999px; background: rgba(0,0,0,0.55);
+    border: 1px solid rgba(255,255,255,0.2); overflow: hidden;
+  }
+  .hud-hp-fill {
+    height: 100%; width: 100%;
+    background: linear-gradient(90deg, #ff4757, #ff4fa3, #06d6a0);
+    transition: width 0.08s linear;
+  }
+  .hud-mods-active {
+    margin-top: 6px; display: flex; gap: 5px;
+  }
+  .hud-mod-badge {
+    font-size: 11px; font-weight: 800; padding: 2px 7px; border-radius: 6px;
+    background: rgba(255,79,163,0.3); border: 1px solid var(--pink);
+  }
+
+  .hud-progress-wrap {
+    position: absolute; top: 12px; left: 50%; transform: translateX(-50%);
+    width: 300px; text-align: center;
+  }
+  .hud-progress-bar {
+    height: 6px; border-radius: 999px; background: rgba(255,255,255,0.15); overflow: hidden;
+  }
+  .hud-progress-fill {
+    height: 100%; width: 0%; background: linear-gradient(90deg, var(--cyan), var(--pink));
+  }
+  .hud-song-label { font-size: 11px; color: rgba(255,255,255,0.75); margin-top: 4px; font-weight: 600; }
+
+  .hud-score-wrap {
+    position: absolute; top: 14px; right: 24px; text-align: right;
+  }
+  .hud-score { font-size: 34px; font-weight: 900; font-variant-numeric: tabular-nums; text-shadow: 0 2px 12px rgba(0,0,0,0.6); }
+  .hud-acc { font-size: 16px; font-weight: 700; color: var(--cyan); font-variant-numeric: tabular-nums; }
+
+  .hud-combo {
+    position: absolute; bottom: 24px; left: 28px;
+    font-size: 52px; font-weight: 900; color: #fff;
+    text-shadow: 0 0 24px rgba(255,79,163,0.6);
+    transition: transform 0.08s ease;
+  }
+
+  .hud-key-overlay {
+    position: absolute; right: 16px; top: 50%; transform: translateY(-50%);
+    display: flex; flex-direction: column; gap: 6px;
+  }
+  .key-box {
+    width: 46px; height: 42px; border-radius: 8px;
+    background: rgba(15, 17, 28, 0.72); border: 1px solid rgba(255,255,255,0.2);
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    font-size: 11px; font-weight: 800; transition: all 0.06s ease;
+  }
+  .key-box span { font-size: 10px; color: var(--muted); }
+  .key-box.pressed {
+    background: var(--pink); border-color: #fff; transform: scale(0.94);
+    box-shadow: 0 0 14px var(--pink);
+  }
+  .key-box.pressed span { color: #fff; }
+
+  .skip-prompt {
+    position: absolute; bottom: 30px; right: 28px;
+    padding: 10px 18px; border-radius: 10px;
+    background: rgba(0,229,255,0.22); border: 1px solid var(--cyan);
+    font-size: 13px; font-weight: 800; display: none;
+  }
+
+  /* 4. MODAL / DURAKLATMA / SONUÇ / AYARLAR / ÖZEL ŞARKI */
+  .modal-center {
+    align-items: center; justify-content: center;
+    background: rgba(7, 8, 14, 0.72);
+    backdrop-filter: blur(8px);
+  }
+  .modal-card {
+    width: min(560px, 92vw); max-height: 88vh; overflow-y: auto;
+    padding: 26px 28px; display: flex; flex-direction: column; gap: 18px;
+  }
+  .modal-title { font-size: 26px; font-weight: 900; display: flex; align-items: center; justify-content: space-between; }
+
+  .setting-row {
+    display: flex; align-items: center; justify-content: space-between; gap: 14px;
+    padding: 10px 0; border-bottom: 1px solid rgba(255,255,255,0.07);
+  }
+  .setting-row label { font-size: 14px; font-weight: 600; color: var(--text); }
+  .setting-row small { display: block; font-size: 11px; color: var(--muted); font-weight: 400; }
+  .setting-ctrl { display: flex; align-items: center; gap: 10px; }
+  input[type="range"] { accent-color: var(--pink); width: 150px; cursor: pointer; }
+  .key-bind-btn {
+    min-width: 66px; padding: 6px 12px; border-radius: 8px;
+    background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.2);
+    color: #fff; font-weight: 800; cursor: pointer;
+  }
+  .key-bind-btn.listening { border-color: var(--cyan); color: var(--cyan); }
+
+  /* Sonuç Ekranı */
+  .result-top {
+    display: flex; align-items: center; justify-content: space-between; gap: 20px;
+  }
+  .result-grade-big {
+    width: 108px; height: 108px; border-radius: 22px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 56px; font-weight: 900; background: rgba(0,0,0,0.4);
+    border: 3px solid rgba(255,255,255,0.25); flex-shrink: 0;
+  }
+  .result-grid {
+    display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px;
+  }
+  .res-stat {
+    background: rgba(255,255,255,0.05); border-radius: 10px; padding: 12px 8px; text-align: center;
+  }
+  .res-stat .num { font-size: 22px; font-weight: 900; }
+  .res-stat .lbl { font-size: 11px; color: var(--muted); margin-top: 2px; }
+
+  #errorGraphCanvas {
+    width: 100%; height: 64px; border-radius: 10px;
+    background: rgba(0,0,0,0.35); border: 1px solid rgba(255,255,255,0.1);
+  }
+
+  /* Özel Şarkı Yükleme */
+  .drop-zone {
+    border: 2px dashed rgba(0,229,255,0.5); border-radius: 14px;
+    padding: 34px 20px; text-align: center; cursor: pointer;
+    background: rgba(0,229,255,0.05); transition: all 0.2s ease;
+  }
+  .drop-zone:hover, .drop-zone.dragover {
+    background: rgba(0,229,255,0.14); border-color: var(--pink);
+  }
+  .status-text { font-size: 13px; color: var(--cyan); min-height: 20px; text-align: center; }
+
+  /* Skor Listesi */
+  .scores-list { display: flex; flex-direction: column; gap: 8px; max-height: 360px; overflow-y: auto; }
+  .score-item {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 10px 14px; border-radius: 10px; background: rgba(255,255,255,0.045);
+    border: 1px solid rgba(255,255,255,0.08);
+  }
+</style>
+</head>
+<body>
+
+<canvas id="gameCanvas"></canvas>
+
+<!-- 1. ANA MENÜ -->
+<div id="titleScreen" class="screen active">
+  <div class="logo-wrap" id="logoBtn" title="Oynamak için tıkla">
+    <div class="logo-circle" id="logoCircle">
+      <div class="logo-title">OsuWeb</div>
+      <div class="logo-sub">RHYTHM ENGINE</div>
+    </div>
+  </div>
+  <div class="title-hint">Fare + Z / X Tuşları ile Masaüstü Ritim Deneyimi</div>
+  <div class="menu-buttons">
+    <button class="btn primary" onclick="UI.showScreen('songSelectScreen')">▶ Oyna</button>
+    <button class="btn cyan" onclick="UI.showScreen('uploadScreen')">♫ Özel Şarkı Yükle</button>
+    <button class="btn" onclick="UI.openSettings()">⚙ Ayarlar</button>
+    <button class="btn" onclick="UI.openScores()">★ Skorlar</button>
+  </div>
+</div>
+
+<!-- 2. ŞARKI SEÇİMİ -->
+<div id="songSelectScreen" class="screen">
+  <div class="ss-header glass">
+    <h2>♫ Şarkı Seçimi <span class="ss-badge" id="songCountBadge">0 Harita</span></h2>
+    <div style="display:flex; gap:10px;">
+      <button class="btn cyan" onclick="UI.showScreen('uploadScreen')">+ MP3/WAV Yükle</button>
+      <button class="btn" onclick="UI.openSettings()">⚙ Ayarlar</button>
+    </div>
+  </div>
+
+  <div class="ss-body">
+    <div class="ss-left glass">
+      <canvas id="coverCanvas" width="340" height="170"></canvas>
+      <div>
+        <div class="song-meta-title" id="metaTitle">—</div>
+        <div class="song-meta-sub" id="metaSub">—</div>
+      </div>
+      <div class="meta-grid">
+        <div class="meta-box"><div class="lbl">BPM</div><div class="val" id="metaBpm">—</div></div>
+        <div class="meta-box"><div class="lbl">Süre</div><div class="val" id="metaDur">—</div></div>
+        <div class="meta-box"><div class="lbl">Zorluk</div><div class="val" id="metaStars">—</div></div>
+      </div>
+      <div class="meta-box" style="text-align:left;">
+        <div class="lbl">Odaklandığı Beceri</div>
+        <div style="font-size:13px; margin-top:4px; color:#dce2ff;" id="metaFocus">—</div>
+      </div>
+      <div class="best-score-card">
+        <div>
+          <div style="font-size:11px; color:var(--muted); text-transform:uppercase;">En Yüksek Yerel Skor</div>
+          <div style="font-size:22px; font-weight:900; margin-top:2px;" id="metaBestScore">Henüz Oynanmadı</div>
+          <div style="font-size:12px; color:var(--cyan);" id="metaBestAcc"></div>
+        </div>
+        <div class="grade-pill" id="metaBestGrade">-</div>
+      </div>
+      <button class="btn primary" style="width:100%; padding:15px; font-size:17px; margin-top:auto;" onclick="Game.startSelected()">
+        ▶ HARİTAYI BAŞLAT
+      </button>
+    </div>
+
+    <div class="ss-right glass" id="songListContainer"></div>
+  </div>
+
+  <div class="ss-footer glass">
+    <div class="mods-inline" id="modsBar">
+      <span style="font-size:12px; font-weight:800; color:var(--muted); margin-right:4px;">MODLAR:</span>
+      <button class="mod-chip" data-mod="NF" title="No Fail (0.50x): Can bitse de oyun devam eder">NF 0.50×</button>
+      <button class="mod-chip" data-mod="EZ" title="Easy (0.50x): Büyük daireler, geniş zamanlama">EZ 0.50×</button>
+      <button class="mod-chip" data-mod="HD" title="Hidden (1.06x): Yaklaşım halkası yok, daire solar">HD 1.06×</button>
+      <button class="mod-chip" data-mod="HR" title="Hard Rock (1.06x): Küçük daire, ters eksen, dar pencere">HR 1.06×</button>
+      <button class="mod-chip" data-mod="DT" title="Double Time (1.12x): 1.35x hız">DT 1.12×</button>
+      <button class="mod-chip" data-mod="AT" title="Auto (Skorsuz): Yapay zeka kusursuz oynar">AT Auto</button>
+      <span id="modMultLabel" style="font-size:13px; font-weight:800; color:var(--gold); margin-left:6px;">Çarpan: 1.00×</span>
+    </div>
+    <div style="display:flex; gap:10px;">
+      <button class="btn" onclick="UI.selectRandomSong()">🎲 Rastgele</button>
+      <button class="btn" onclick="UI.showScreen('titleScreen')">← Ana Menü</button>
+    </div>
+  </div>
+</div>
+
+<!-- 3. OYUN İÇİ HUD -->
+<div id="hudLayer">
+  <div class="hud-hp-wrap">
+    <div class="hud-hp-bg"><div class="hud-hp-fill" id="hudHpFill"></div></div>
+    <div class="hud-mods-active" id="hudMods"></div>
+  </div>
+
+  <div class="hud-progress-wrap">
+    <div class="hud-progress-bar"><div class="hud-progress-fill" id="hudProgressFill"></div></div>
+    <div class="hud-song-label" id="hudSongLabel"></div>
+  </div>
+
+  <div class="hud-score-wrap">
+    <div class="hud-score" id="hudScore">0000000</div>
+    <div class="hud-acc" id="hudAcc">100.00%</div>
+  </div>
+
+  <div class="hud-combo" id="hudCombo">0x</div>
+
+  <div class="hud-key-overlay">
+    <div class="key-box" id="koK1"><b id="koK1Lbl">Z</b><span id="koK1Cnt">0</span></div>
+    <div class="key-box" id="koK2"><b id="koK2Lbl">X</b><span id="koK2Cnt">0</span></div>
+    <div class="key-box" id="koM1"><b>M1</b><span id="koM1Cnt">0</span></div>
+    <div class="key-box" id="koM2"><b>M2</b><span id="koM2Cnt">0</span></div>
+  </div>
+
+  <div class="skip-prompt" id="skipPrompt">[SPACE] Girişi Atla ⏭</div>
+</div>
+
+<!-- 4. DURAKLATMA EKRANI -->
+<div id="pauseScreen" class="screen modal-center">
+  <div class="modal-card glass" style="max-width:380px; text-align:center;">
+    <div class="modal-title" style="justify-content:center;">⏸ Oyun Duraklatıldı</div>
+    <button class="btn primary" onclick="Game.resume()">▶ Devam Et (ESC)</button>
+    <button class="btn cyan" onclick="Game.retry()">↻ Yeniden Başla (R)</button>
+    <button class="btn danger" onclick="Game.quitToSelect()">✕ Şarkı Seçimine Dön</button>
+  </div>
+</div>
+
+<!-- 5. SONUÇ / BİTİŞ EKRANI -->
+<div id="resultScreen" class="screen modal-center">
+  <div class="modal-card glass">
+    <div class="modal-title">
+      <span id="resHeaderTitle">Harita Tamamlandı!</span>
+      <span style="font-size:13px; color:var(--cyan);" id="resModsText"></span>
+    </div>
+    <div style="font-size:14px; color:var(--muted); margin-top:-10px;" id="resSongName"></div>
+
+    <div class="result-top">
+      <div>
+        <div style="font-size:12px; color:var(--muted); text-transform:uppercase;">Toplam Skor</div>
+        <div style="font-size:40px; font-weight:900; line-height:1.1;" id="resScore">0</div>
+        <div style="font-size:15px; color:var(--cyan); margin-top:4px;">
+          İsabet: <b id="resAcc">100%</b> &nbsp;|&nbsp; Maks. Kombo: <b id="resMaxCombo">0x</b>
+        </div>
+      </div>
+      <div class="result-grade-big" id="resGrade">S</div>
+    </div>
+
+    <div class="result-grid">
+      <div class="res-stat"><div class="num" style="color:var(--cyan);" id="res300">0</div><div class="lbl">300 (Mükemmel)</div></div>
+      <div class="res-stat"><div class="num" style="color:var(--green);" id="res100">0</div><div class="lbl">100 (İyi)</div></div>
+      <div class="res-stat"><div class="num" style="color:var(--gold);" id="res50">0</div><div class="lbl">50 (Geç/Erken)</div></div>
+      <div class="res-stat"><div class="num" style="color:var(--red);" id="resMiss">0</div><div class="lbl">Miss (Kaçırma)</div></div>
+    </div>
+
+    <div>
+      <div style="display:flex; justify-content:space-between; font-size:11px; color:var(--muted); margin-bottom:4px;">
+        <span>← Erken (-120ms)</span>
+        <span>Zamanlama Sapma Grafiği (0ms)</span>
+        <span>Geç (+120ms) →</span>
+      </div>
+      <canvas id="errorGraphCanvas" width="500" height="64"></canvas>
+    </div>
+
+    <div style="display:flex; gap:10px; justify-content:flex-end;">
+      <button class="btn cyan" onclick="Game.retry()">↻ Tekrar Oyna</button>
+      <button class="btn primary" onclick="UI.showScreen('songSelectScreen')">♫ Şarkı Seçimine Dön</button>
+    </div>
+  </div>
+</div>
+
+<!-- 6. AYARLAR MODALI -->
+<div id="settingsScreen" class="screen modal-center">
+  <div class="modal-card glass">
+    <div class="modal-title">
+      <span>⚙ Ayarlar</span>
+      <button class="btn" style="padding:6px 12px;" onclick="UI.closeModal('settingsScreen')">✕</button>
+    </div>
+
+    <div class="setting-row">
+      <div><label>Ana Ses</label><small>Genel ses seviyesi</small></div>
+      <div class="setting-ctrl">
+        <input type="range" id="setMasterVol" min="0" max="100" value="80">
+        <span id="valMasterVol" style="width:40px; text-align:right;">80%</span>
+      </div>
+    </div>
+    <div class="setting-row">
+      <div><label>Müzik Sesi</label><small>Sentezleyici ve yüklenen şarkı sesi</small></div>
+      <div class="setting-ctrl">
+        <input type="range" id="setMusicVol" min="0" max="100" value="75">
+        <span id="valMusicVol" style="width:40px; text-align:right;">75%</span>
+      </div>
+    </div>
+    <div class="setting-row">
+      <div><label>Efekt Sesi (Hitsounds)</label><small>Vuruş ve kombo kırılma sesleri</small></div>
+      <div class="setting-ctrl">
+        <input type="range" id="setSfxVol" min="0" max="100" value="85">
+        <span id="valSfxVol" style="width:40px; text-align:right;">85%</span>
+      </div>
+    </div>
+    <div class="setting-row">
+      <div><label>Ses Gecikmesi (Offset)</label><small>-100 ms ile +100 ms arası ince kalibrasyon</small></div>
+      <div class="setting-ctrl">
+        <input type="range" id="setOffset" min="-100" max="100" value="0">
+        <span id="valOffset" style="width:52px; text-align:right;">0 ms</span>
+      </div>
+    </div>
+    <div class="setting-row">
+      <div><label>Arka Plan Karartma</label><small>Oyun içi odaklanma için karartma oranı</small></div>
+      <div class="setting-ctrl">
+        <input type="range" id="setBgDim" min="0" max="95" value="65">
+        <span id="valBgDim" style="width:40px; text-align:right;">65%</span>
+      </div>
+    </div>
+    <div class="setting-row">
+      <div><label>İmleç Boyutu</label><small>Özel oyun imleci ölçeği</small></div>
+      <div class="setting-ctrl">
+        <input type="range" id="setCursorSize" min="60" max="160" value="100">
+        <span id="valCursorSize" style="width:44px; text-align:right;">1.0×</span>
+      </div>
+    </div>
+    <div class="setting-row">
+      <div><label>Klavye Vuruş Tuşları</label><small>Tıklamak için atamak istediğin tuşa bas</small></div>
+      <div class="setting-ctrl">
+        <button class="key-bind-btn" id="bindK1">Z</button>
+        <button class="key-bind-btn" id="bindK2">X</button>
+      </div>
+    </div>
+
+    <div style="display:flex; justify-content:space-between; margin-top:6px;">
+      <button class="btn danger" onclick="Storage.resetScores()">Skorları Sıfırla</button>
+      <button class="btn primary" onclick="UI.closeModal('settingsScreen')">Kaydet & Kapat</button>
+    </div>
+  </div>
+</div>
+
+<!-- 7. ÖZEL ŞARKI YÜKLEME MODALI -->
+<div id="uploadScreen" class="screen modal-center">
+  <div class="modal-card glass">
+    <div class="modal-title">
+      <span>♫ Kendi Şarkını Yükle</span>
+      <button class="btn" style="padding:6px 12px;" onclick="UI.showScreen('songSelectScreen')">✕</button>
+    </div>
+    <p style="font-size:13px; color:var(--muted); line-height:1.5;">
+      Bilgisayarından bir <b>MP3, WAV veya OGG</b> dosyası seç ya da aşağıya sürükle.
+      OsuWeb'in dahili <b>Otomatik Ritim Analizcisi (Peak Detector)</b> şarkının enerji zirvelerini tarayıp
+      oynanabilir bir beatmap üretecek.
+    </p>
+    <div class="drop-zone" id="dropZone">
+      <div style="font-size:32px; margin-bottom:8px;">📂</div>
+      <div style="font-weight:800; font-size:15px;">Ses Dosyasını Buraya Sürükle veya Tıkla</div>
+      <div style="font-size:12px; color:var(--muted); margin-top:4px;">Desteklenenler: .mp3, .wav, .ogg</div>
+      <input type="file" id="audioFileInput" accept="audio/*" style="display:none;">
+    </div>
+    <div style="display:flex; align-items:center; justify-content:space-between;">
+      <label style="font-size:13px; font-weight:700;">Otomatik Zorluk Seviyesi:</label>
+      <select id="customDiffSelect" style="background:#181b2e; color:#fff; border:1px solid rgba(255,255,255,0.2); padding:7px 12px; border-radius:8px; font-weight:700;">
+        <option value="Normal">Normal (Dengeli)</option>
+        <option value="Hard" selected>Hard (Hızlı)</option>
+        <option value="Insane">Insane (Yoğun)</option>
+      </select>
+    </div>
+    <div class="status-text" id="uploadStatus"></div>
+  </div>
+</div>
+
+<!-- 8. SKORLAR MODALI -->
+<div id="scoresScreen" class="screen modal-center">
+  <div class="modal-card glass">
+    <div class="modal-title">
+      <span>★ Yerel En Yüksek Skorlar</span>
+      <button class="btn" style="padding:6px 12px;" onclick="UI.closeModal('scoresScreen')">✕</button>
+    </div>
+    <div class="scores-list" id="scoresListBody"></div>
+  </div>
+</div>
+
+<script>
+/* ============================================================================
+   1. DEPOLAMA VE AYARLAR YÖNETİCİSİ (localStorage)
+   ============================================================================ */
+const Storage = {
+  KEY_SETTINGS: 'osuweb_settings_v1',
+  KEY_SCORES: 'osuweb_scores_v1',
+  defaults: {
+    masterVol: 0.8,
+    musicVol: 0.75,
+    sfxVol: 0.85,
+    offsetMs: 0,
+    bgDim: 0.65,
+    cursorSize: 1.0,
+    key1: 'KeyZ',
+    key2: 'KeyX',
+    key1Label: 'Z',
+    key2Label: 'X'
+  },
+  settings: null,
+  scores: {},
+
+  init() {
+    try {
+      const s = JSON.parse(localStorage.getItem(this.KEY_SETTINGS));
+      this.settings = Object.assign({}, this.defaults, s || {});
+    } catch { this.settings = Object.assign({}, this.defaults); }
+    try {
+      this.scores = JSON.parse(localStorage.getItem(this.KEY_SCORES)) || {};
+    } catch { this.scores = {}; }
+  },
+  saveSettings() {
+    localStorage.setItem(this.KEY_SETTINGS, JSON.stringify(this.settings));
+  },
+  saveScore(mapId, record) {
+    const prev = this.scores[mapId];
+    if (!prev || record.score > prev.score) {
+      this.scores[mapId] = record;
+      localStorage.setItem(this.KEY_SCORES, JSON.stringify(this.scores));
+      return true;
+    }
+    return false;
+  },
+  getScore(mapId) { return this.scores[mapId] || null; },
+  resetScores() {
+    this.scores = {};
+    localStorage.removeItem(this.KEY_SCORES);
+    UI.renderSongList();
+    UI.updateSongDetails();
+    alert('Tüm yerel skorlar sıfırlandı.');
+  }
+};
+
+/* ============================================================================
+   2. WEB AUDIO API SES MOTORU (Sentezleyici + Hitsounds + Özel Şarkı Çalar)
+   ============================================================================ */
+const AudioEngine = {
+  ctx: null,
+  masterGain: null,
+  musicGain: null,
+  sfxGain: null,
+  analyser: null,
+  freqData: null,
+
+  // Özel şarkı kaynağı
+  customSource: null,
+
+  // Yerleşik sentezleyici zamanlayıcı
+  synthActive: false,
+  synthTrackId: null,
+  synthBpm: 120,
+  nextStepIdx: 0,
+
+  init() {
+    if (!this.ctx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      this.ctx = new AC();
+      this.masterGain = this.ctx.createGain();
+      this.musicGain = this.ctx.createGain();
+      this.sfxGain = this.ctx.createGain();
+      this.analyser = this.ctx.createAnalyser();
+      this.analyser.fftSize = 128;
+      this.freqData = new Uint8Array(this.analyser.frequencyBinCount);
+
+      this.musicGain.connect(this.analyser);
+      this.analyser.connect(this.masterGain);
+      this.sfxGain.connect(this.masterGain);
+      this.masterGain.connect(this.ctx.destination);
+      this.applyVolumes();
+    }
+    if (this.ctx.state === 'suspended') this.ctx.resume();
+  },
+
+  applyVolumes() {
+    if (!this.ctx) return;
+    const s = Storage.settings;
+    this.masterGain.gain.setTargetAtTime(s.masterVol, this.ctx.currentTime, 0.01);
+    this.musicGain.gain.setTargetAtTime(s.musicVol, this.ctx.currentTime, 0.01);
+    this.sfxGain.gain.setTargetAtTime(s.sfxVol, this.ctx.currentTime, 0.01);
+  },
+
+  // Vuruş Sesleri (Hitsounds)
+  playHit(type = 'normal') {
+    this.init();
+    const t = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+
+    if (type === 'normal') {
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(520, t);
+      osc.frequency.exponentialRampToValueAtTime(140, t + 0.055);
+      gain.gain.setValueAtTime(0.45, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.065);
+    } else if (type === 'clap') {
+      osc.type = 'square';
+      osc.frequency.setValueAtTime(880, t);
+      osc.frequency.exponentialRampToValueAtTime(220, t + 0.07);
+      gain.gain.setValueAtTime(0.32, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.08);
+    } else if (type === 'whistle') {
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(1180, t);
+      osc.frequency.exponentialRampToValueAtTime(880, t + 0.08);
+      gain.gain.setValueAtTime(0.28, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.09);
+    } else if (type === 'miss') {
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(150, t);
+      osc.frequency.linearRampToValueAtTime(65, t + 0.16);
+      gain.gain.setValueAtTime(0.25, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.17);
+    }
+    osc.connect(gain);
+    gain.connect(this.sfxGain);
+    osc.start(t);
+    osc.stop(t + 0.18);
+  },
+
+  // Sentezlenmiş Enstrümanlar
+  playKick(time, punch = 1) {
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(145 * punch, time);
+    osc.frequency.exponentialRampToValueAtTime(40, time + 0.12);
+    g.gain.setValueAtTime(0.65, time);
+    g.gain.exponentialRampToValueAtTime(0.001, time + 0.18);
+    osc.connect(g); g.connect(this.musicGain);
+    osc.start(time); osc.stop(time + 0.19);
+  },
+
+  playSnare(time) {
+    // Gürültü + gövde
+    const bufSize = this.ctx.sampleRate * 0.12;
+    const buf = this.ctx.createBuffer(1, bufSize, this.ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < bufSize; i++) data[i] = Math.random() * 2 - 1;
+    const noise = this.ctx.createBufferSource();
+    noise.buffer = buf;
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'highpass'; filter.frequency.value = 1200;
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.32, time);
+    g.gain.exponentialRampToValueAtTime(0.001, time + 0.12);
+    noise.connect(filter); filter.connect(g); g.connect(this.musicGain);
+    noise.start(time); noise.stop(time + 0.13);
+  },
+
+  playHiHat(time, vol = 0.14) {
+    const bufSize = this.ctx.sampleRate * 0.04;
+    const buf = this.ctx.createBuffer(1, bufSize, this.ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < bufSize; i++) data[i] = Math.random() * 2 - 1;
+    const src = this.ctx.createBufferSource();
+    src.buffer = buf;
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'highpass'; filter.frequency.value = 6500;
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(vol, time);
+    g.gain.exponentialRampToValueAtTime(0.001, time + 0.04);
+    src.connect(filter); filter.connect(g); g.connect(this.musicGain);
+    src.start(time); src.stop(time + 0.045);
+  },
+
+  playSynthNote(time, freq, dur, wave = 'sawtooth', vol = 0.16, cutoff = 2400) {
+    if (!freq) return;
+    const osc = this.ctx.createOscillator();
+    const filter = this.ctx.createBiquadFilter();
+    const g = this.ctx.createGain();
+    osc.type = wave;
+    osc.frequency.setValueAtTime(freq, time);
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(cutoff, time);
+    g.gain.setValueAtTime(0.001, time);
+    g.gain.linearRampToValueAtTime(vol, time + 0.012);
+    g.gain.exponentialRampToValueAtTime(0.001, time + dur);
+    osc.connect(filter); filter.connect(g); g.connect(this.musicGain);
+    osc.start(time); osc.stop(time + dur + 0.02);
+  },
+
+  midiToFreq(m) { return 440 * Math.pow(2, (m - 69) / 12); },
+
+  // Yerleşik 4 Şarkının Müzik Desenleri (16'lık adım bazlı)
+  synthPatterns: {
+    neon_pulse: {
+      bass: [45,0,45,0, 45,0,48,0, 41,0,41,0, 43,0,43,0],
+      lead: [69,0,72,0, 76,0,72,74, 72,0,69,0, 67,0,64,0],
+      wave: 'sawtooth', cutoff: 1800
+    },
+    pixel_rush: {
+      bass: [48,48,0,48, 51,0,53,0, 55,55,0,53, 51,0,48,0],
+      lead: [72,75,79,84, 79,75,77,72, 74,77,79,82, 79,77,75,74],
+      wave: 'square', cutoff: 3600
+    },
+    cyber_drift: {
+      bass: [40,0,0,40, 0,43,0,0, 45,0,0,43, 0,40,38,0],
+      lead: [76,0,79,0, 83,0,79,0, 81,0,79,76, 74,0,71,0],
+      wave: 'sawtooth', cutoff: 2600
+    },
+    void_overdrive: {
+      bass: [38,38,50,38, 38,38,50,41, 43,43,55,43, 45,45,57,43],
+      lead: [74,0,77,81, 86,0,81,77, 79,0,81,84, 88,86,84,81],
+      wave: 'sawtooth', cutoff: 4200
+    }
+  },
+
+  startSynth(trackId, bpm, fromSongTime) {
+    this.init();
+    this.synthActive = true;
+    this.synthTrackId = trackId;
+    this.synthBpm = bpm;
+    const stepDur = (60 / bpm) / 4; // 16'lık nota süresi
+    this.nextStepIdx = Math.max(0, Math.floor(fromSongTime / stepDur));
+  },
+
+  updateSynth(songTime, speedRate, duration) {
+    if (!this.synthActive || !this.ctx) return;
+    const pat = this.synthPatterns[this.synthTrackId];
+    if (!pat) return;
+
+    const stepDur = (60 / this.synthBpm) / 4;
+    const lookAhead = 0.16 * speedRate;
+
+    while (this.nextStepIdx * stepDur < songTime + lookAhead) {
+      const stepTimeSong = this.nextStepIdx * stepDur;
+      if (stepTimeSong >= duration) break;
+
+      const deltaReal = (stepTimeSong - songTime) / speedRate;
+      const schedCtxTime = this.ctx.currentTime + Math.max(0, deltaReal);
+      const stepInBar = this.nextStepIdx % 16;
+      const barNum = Math.floor(this.nextStepIdx / 16);
+      const transpose = (barNum % 4 === 3) ? 2 : 0;
+
+      // Davul Katmanı
+      if (this.synthTrackId === 'cyber_drift') {
+        if (stepInBar === 0 || stepInBar === 10) this.playKick(schedCtxTime, 1.15);
+        if (stepInBar === 4 || stepInBar === 12) this.playSnare(schedCtxTime);
+        if (stepInBar % 2 === 0) this.playHiHat(schedCtxTime, 0.15);
+      } else if (this.synthTrackId === 'void_overdrive') {
+        if (stepInBar % 4 === 0) this.playKick(schedCtxTime, 1.35);
+        if (stepInBar === 4 || stepInBar === 12) this.playSnare(schedCtxTime);
+        this.playHiHat(schedCtxTime, stepInBar % 2 === 1 ? 0.18 : 0.08);
+      } else {
+        if (stepInBar % 4 === 0) this.playKick(schedCtxTime, 1.0);
+        if (stepInBar === 4 || stepInBar === 12) this.playSnare(schedCtxTime);
+        if (stepInBar % 2 === 0) this.playHiHat(schedCtxTime, 0.11);
+      }
+
+      // Bas ve Melodi Katmanı
+      const bNote = pat.bass[stepInBar];
+      if (bNote) {
+        this.playSynthNote(schedCtxTime, this.midiToFreq(bNote + transpose), stepDur * 1.4 / speedRate, 'triangle', 0.24, 900);
+      }
+      const lNote = pat.lead[stepInBar];
+      if (lNote && barNum >= 1) {
+        const pitchShift = (barNum % 8 >= 4) ? 12 : 0;
+        this.playSynthNote(schedCtxTime, this.midiToFreq(lNote + transpose + pitchShift), stepDur * 1.6 / speedRate, pat.wave, 0.13, pat.cutoff);
+      }
+
+      this.nextStepIdx++;
+    }
+  },
+
+  startCustomBuffer(audioBuffer, offsetSec, speedRate) {
+    this.init();
+    this.stopAllMusic();
+    const src = this.ctx.createBufferSource();
+    src.buffer = audioBuffer;
+    src.playbackRate.value = speedRate;
+    src.connect(this.musicGain);
+    src.start(this.ctx.currentTime, Math.max(0, offsetSec));
+    this.customSource = src;
+  },
+
+  stopAllMusic() {
+    this.synthActive = false;
+    if (this.customSource) {
+      try { this.customSource.stop(); } catch {}
+      this.customSource.disconnect();
+      this.customSource = null;
+    }
+  },
+
+  getEnergyLevel() {
+    if (!this.analyser || !this.freqData) return 0;
+    this.analyser.getByteFrequencyData(this.freqData);
+    let sum = 0;
+    for (let i = 0; i < 16; i++) sum += this.freqData[i];
+    return sum / (16 * 255);
+  }
+};
+
+/* ============================================================================
+   3. HARİTA YÖNETİCİSİ (Yerleşik 4 Şarkı + Özel Şarkı Peak Detector)
+   ============================================================================ */
+const BeatmapManager = {
+  COMBO_COLORS: ['#ff4fa3', '#00e5ff', '#ffd166', '#06d6a0', '#c77dff'],
+  maps: [],
+  selectedIndex: 0,
+
+  // Deterministik rastgele sayı üreteci (her oynayışta aynı harita)
+  seededRng(seed) {
+    let s = seed % 2147483647;
+    if (s <= 0) s += 2147483646;
+    return () => (s = (s * 16807) % 2147483647) / 2147483647;
+  },
+
+  // Quadratic Bezier noktası
+  quadBezier(p0, p1, p2, t) {
+    const u = 1 - t;
+    return {
+      x: u * u * p0.x + 2 * u * t * p1.x + t * t * p2.x,
+      y: u * u * p0.y + 2 * u * t * p1.y + t * t * p2.y
+    };
+  },
+
+  buildSliderPath(p0, p1, p2) {
+    const pts = [];
+    const steps = 32;
+    for (let i = 0; i <= steps; i++) {
+      pts.push(this.quadBezier(p0, p1, p2, i / steps));
+    }
+    return pts;
+  },
+
+  // Harita nesnelerini prosedürel ve müzikal kurallara göre oluştur
+  generateBuiltInObjects({ seed, bpm, duration, density, jumpScale, sliderRatio, hasStreams }) {
+    const rng = this.seededRng(seed);
+    const beatSec = 60 / bpm;
+    const objects = [];
+    let t = 2.0; // İlk nota başlangıcı (2 sn hazırlık)
+    let x = 400, y = 300;
+    let comboNum = 1;
+    let colorIdx = 0;
+
+    while (t < duration - 3.5) {
+      // Her ~28 saniyede bir Spinner ekle
+      if (t > 20 && Math.abs((t % 28)) < beatSec && objects.length > 10 && objects[objects.length - 1].type !== 'spinner') {
+        const spinDur = beatSec * 4;
+        objects.push({
+          type: 'spinner',
+          time: t,
+          endTime: t + spinDur,
+          x: 400, y: 300,
+          comboNum: 1,
+          color: this.COMBO_COLORS[colorIdx % this.COMBO_COLORS.length]
+        });
+        t += spinDur + beatSec * 1.5;
+        comboNum = 1;
+        colorIdx++;
+        continue;
+      }
+
+      // Yeni hedef pozisyonu (800x600 oyun alanı içinde güvenli sınırlar: 110..690, 100..500)
+      const angle = rng() * Math.PI * 2;
+      const dist = (70 + rng() * 140) * jumpScale;
+      x = Math.max(110, Math.min(690, x + Math.cos(angle) * dist));
+      y = Math.max(100, Math.min(500, y + Math.sin(angle) * dist));
+
+      const roll = rng();
+
+      // Stream (ardışık hızlı 4 daire)
+      if (hasStreams && roll < 0.16 && t + beatSec * 2 < duration - 4) {
+        const sAngle = rng() * Math.PI * 2;
+        for (let k = 0; k < 4; k++) {
+          x = Math.max(110, Math.min(690, x + Math.cos(sAngle) * 52));
+          y = Math.max(100, Math.min(500, y + Math.sin(sAngle) * 52));
+          objects.push({
+            type: 'circle',
+            time: t,
+            x, y,
+            comboNum: comboNum++,
+            color: this.COMBO_COLORS[colorIdx % this.COMBO_COLORS.length]
+          });
+          t += beatSec * 0.5;
+        }
+        t += beatSec * 0.5;
+        if (comboNum > 6) { comboNum = 1; colorIdx++; }
+        continue;
+      }
+
+      // Slider
+      if (roll < sliderRatio) {
+        const sDir = rng() * Math.PI * 2;
+        const sLen = 130 + rng() * 120;
+        const p0 = { x, y };
+        const p2 = {
+          x: Math.max(110, Math.min(690, x + Math.cos(sDir) * sLen)),
+          y: Math.max(100, Math.min(500, y + Math.sin(sDir) * sLen))
+        };
+        const perp = sDir + (rng() > 0.5 ? 1 : -1) * Math.PI / 2;
+        const bend = (rng() - 0.5) * 90;
+        const p1 = {
+          x: Math.max(90, Math.min(710, (p0.x + p2.x) / 2 + Math.cos(perp) * bend)),
+          y: Math.max(90, Math.min(510, (p0.y + p2.y) / 2 + Math.sin(perp) * bend))
+        };
+        const repeats = rng() < 0.35 ? 2 : 1;
+        const singleDur = beatSec * 1.0;
+        const totalDur = singleDur * repeats;
+
+        objects.push({
+          type: 'slider',
+          time: t,
+          endTime: t + totalDur,
+          singleDur,
+          repeats,
+          x: p0.x, y: p0.y,
+          p0, p1, p2,
+          path: this.buildSliderPath(p0, p1, p2),
+          comboNum: comboNum++,
+          color: this.COMBO_COLORS[colorIdx % this.COMBO_COLORS.length]
+        });
+        x = repeats % 2 === 1 ? p2.x : p0.x;
+        y = repeats % 2 === 1 ? p2.y : p0.y;
+        t += totalDur + beatSec * (1 / density);
+      } else {
+        // Standart Hit Circle
+        objects.push({
+          type: 'circle',
+          time: t,
+          x, y,
+          comboNum: comboNum++,
+          color: this.COMBO_COLORS[colorIdx % this.COMBO_COLORS.length]
+        });
+        t += beatSec * (rng() < 0.35 ? 0.5 : 1.0) / (density * 0.85);
+      }
+
+      if (comboNum > 6) { comboNum = 1; colorIdx++; }
+    }
+
+    return objects;
+  },
+
+  init() {
+    const specs = [
+      {
+        id: 'neon_pulse_easy', trackId: 'neon_pulse', title: 'Neon Pulse', artist: 'OsuWeb Synth',
+        genre: 'Synthwave', bpm: 115, duration: 75, diff: 'Easy', stars: 1.8,
+        focus: 'Temel ritim ve daire takibi', palette: ['#ff4fa3', '#3a0ca3'],
+        ar: 1.15, cs: 42, od: 1.0,
+        gen: { seed: 101, bpm: 115, duration: 75, density: 0.7, jumpScale: 0.75, sliderRatio: 0.25, hasStreams: false }
+      },
+      {
+        id: 'neon_pulse_normal', trackId: 'neon_pulse', title: 'Neon Pulse', artist: 'OsuWeb Synth',
+        genre: 'Synthwave', bpm: 115, duration: 75, diff: 'Normal', stars: 3.0,
+        focus: 'Temel ritim, slider geçişleri ve akış', palette: ['#ff4fa3', '#4361ee'],
+        ar: 0.95, cs: 38, od: 0.95,
+        gen: { seed: 102, bpm: 115, duration: 75, density: 1.0, jumpScale: 0.95, sliderRatio: 0.32, hasStreams: false }
+      },
+      {
+        id: 'pixel_rush_normal', trackId: 'pixel_rush', title: 'Pixel Rush', artist: '8-Bit Core',
+        genre: 'Chiptune / 8-bit', bpm: 140, duration: 85, diff: 'Normal', stars: 3.4,
+        focus: 'Hızlı geçişler ve ritmik zıplamalar', palette: ['#00e5ff', '#7209b7'],
+        ar: 0.9, cs: 37, od: 0.92,
+        gen: { seed: 201, bpm: 140, duration: 85, density: 1.0, jumpScale: 1.0, sliderRatio: 0.28, hasStreams: false }
+      },
+      {
+        id: 'pixel_rush_hard', trackId: 'pixel_rush', title: 'Pixel Rush', artist: '8-Bit Core',
+        genre: 'Chiptune / 8-bit', bpm: 140, duration: 85, diff: 'Hard', stars: 4.6,
+        focus: 'Hızlı geçişler ve geniş zıplamalar (Jumps)', palette: ['#00e5ff', '#f72585'],
+        ar: 0.78, cs: 34, od: 0.85,
+        gen: { seed: 202, bpm: 140, duration: 85, density: 1.25, jumpScale: 1.25, sliderRatio: 0.25, hasStreams: true }
+      },
+      {
+        id: 'cyber_drift_hard', trackId: 'cyber_drift', title: 'Cyber Drift', artist: 'NeuroPulse',
+        genre: 'Drum & Bass', bpm: 165, duration: 90, diff: 'Hard', stars: 5.1,
+        focus: 'Slider takibi ve ardışık vuruşlar', palette: ['#06d6a0', '#118ab2'],
+        ar: 0.72, cs: 33, od: 0.82,
+        gen: { seed: 301, bpm: 165, duration: 90, density: 1.2, jumpScale: 1.15, sliderRatio: 0.42, hasStreams: true }
+      },
+      {
+        id: 'cyber_drift_insane', trackId: 'cyber_drift', title: 'Cyber Drift', artist: 'NeuroPulse',
+        genre: 'Drum & Bass', bpm: 165, duration: 90, diff: 'Insane', stars: 6.2,
+        focus: 'Yoğun sliderlar ve çift tuş akışları', palette: ['#06d6a0', '#ff4fa3'],
+        ar: 0.62, cs: 30, od: 0.76,
+        gen: { seed: 302, bpm: 165, duration: 90, density: 1.45, jumpScale: 1.3, sliderRatio: 0.38, hasStreams: true }
+      },
+      {
+        id: 'void_overdrive_insane', trackId: 'void_overdrive', title: 'Void Overdrive', artist: 'HyperCore',
+        genre: 'Hardcore / Techno', bpm: 185, duration: 100, diff: 'Insane', stars: 6.8,
+        focus: 'Yüksek hız, stream ve refleks testi', palette: ['#ff4757', '#9d4edd'],
+        ar: 0.56, cs: 29, od: 0.72,
+        gen: { seed: 401, bpm: 185, duration: 100, density: 1.55, jumpScale: 1.35, sliderRatio: 0.22, hasStreams: true }
+      }
+    ];
+
+    this.maps = specs.map(s => ({
+      ...s,
+      isCustom: false,
+      objects: this.generateBuiltInObjects(s.gen)
+    }));
+  },
+
+  // Özel Şarkı Otomatik Ritim Analizcisi (Energy Peak Detection)
+  async createCustomMap(file, diffLabel) {
+    AudioEngine.init();
+    const arrayBuf = await file.arrayBuffer();
+    const audioBuffer = await AudioEngine.ctx.decodeAudioData(arrayBuf);
+    const channel = audioBuffer.getChannelData(0);
+    const sr = audioBuffer.sampleRate;
+    const duration = audioBuffer.duration;
+
+    // 45ms'lik pencerelerle RMS enerji hesapla
+    const winSize = Math.floor(sr * 0.045);
+    const energies = [];
+    for (let i = 0; i < channel.length - winSize; i += winSize) {
+      let sum = 0;
+      for (let j = 0; j < winSize; j += 4) {
+        const v = channel[i + j];
+        sum += v * v;
+      }
+      energies.push(Math.sqrt(sum / (winSize / 4)));
+    }
+
+    // Zorluğa göre minimum aralık ve eşik
+    const cfg = {
+      Normal: { minGap: 0.42, mult: 1.38, ar: 0.92, cs: 37, stars: 3.5 },
+      Hard:   { minGap: 0.28, mult: 1.24, ar: 0.76, cs: 33, stars: 4.9 },
+      Insane: { minGap: 0.19, mult: 1.15, ar: 0.62, cs: 30, stars: 6.3 }
+    }[diffLabel] || { minGap: 0.28, mult: 1.24, ar: 0.76, cs: 33, stars: 4.9 };
+
+    const peaks = [];
+    let lastPeakTime = 1.2;
+    const localWindow = 22;
+
+    for (let i = localWindow; i < energies.length - 2; i++) {
+      let avg = 0;
+      for (let k = i - localWindow; k < i; k++) avg += energies[k];
+      avg /= localWindow;
+
+      const t = (i * winSize) / sr;
+      if (t > duration - 2.0) break;
+
+      if (energies[i] > avg * cfg.mult && energies[i] > 0.04 &&
+          energies[i] >= energies[i - 1] && energies[i] >= energies[i + 1] &&
+          (t - lastPeakTime) >= cfg.minGap) {
+        peaks.push(t);
+        lastPeakTime = t;
+      }
+    }
+
+    // Peak'lerden Hit Circle ve Slider üret
+    const objects = [];
+    const rng = this.seededRng(file.size || 777);
+    let x = 400, y = 300, comboNum = 1, colorIdx = 0;
+
+    for (let i = 0; i < peaks.length; i++) {
+      const t = peaks[i];
+      const nextGap = (i + 1 < peaks.length) ? (peaks[i + 1] - t) : 1.0;
+      const ang = rng() * Math.PI * 2;
+      const dist = 80 + rng() * 145;
+      x = Math.max(110, Math.min(690, x + Math.cos(ang) * dist));
+      y = Math.max(100, Math.min(500, y + Math.sin(ang) * dist));
+
+      if (nextGap > 0.72 && rng() < 0.45) {
+        const sDur = Math.min(nextGap * 0.65, 0.85);
+        const sAng = rng() * Math.PI * 2;
+        const p0 = { x, y };
+        const p2 = {
+          x: Math.max(110, Math.min(690, x + Math.cos(sAng) * 160)),
+          y: Math.max(100, Math.min(500, y + Math.sin(sAng) * 160))
+        };
+        const p1 = { x: (p0.x + p2.x) / 2, y: (p0.y + p2.y) / 2 + (rng() - 0.5) * 70 };
+        objects.push({
+          type: 'slider', time: t, endTime: t + sDur, singleDur: sDur, repeats: 1,
+          x: p0.x, y: p0.y, p0, p1, p2, path: this.buildSliderPath(p0, p1, p2),
+          comboNum: comboNum++, color: this.COMBO_COLORS[colorIdx % this.COMBO_COLORS.length]
+        });
+        x = p2.x; y = p2.y;
+      } else {
+        objects.push({
+          type: 'circle', time: t, x, y,
+          comboNum: comboNum++, color: this.COMBO_COLORS[colorIdx % this.COMBO_COLORS.length]
+        });
+      }
+      if (comboNum > 6) { comboNum = 1; colorIdx++; }
+    }
+
+    const estBpm = Math.round(Math.max(85, Math.min(200, (peaks.length / Math.max(1, duration)) * 60)));
+    const cleanName = file.name.replace(/\.[^/.]+$/, '');
+    const customMap = {
+      id: 'custom_' + Date.now(),
+      isCustom: true,
+      audioBuffer,
+      title: cleanName,
+      artist: 'Özel Yükleme',
+      genre: 'Otomatik Beatmap',
+      bpm: estBpm,
+      duration,
+      diff: diffLabel,
+      stars: cfg.stars,
+      focus: `${objects.length} otomatik tespit edilen ritim nesnesi`,
+      palette: ['#00e5ff', '#ff4fa3'],
+      ar: cfg.ar,
+      cs: cfg.cs,
+      od: 0.9,
+      objects
+    };
+
+    this.maps.unshift(customMap);
+    this.selectedIndex = 0;
+    return customMap;
+  }
+};
+
+/* ============================================================================
+   4. PARÇACIK VE EFEKT MOTORU
+   ============================================================================ */
+const Effects = {
+  particles: [],
+  rings: [],
+  judgments: [],
+  bgStars: [],
+
+  initBg() {
+    this.bgStars = [];
+    for (let i = 0; i < 65; i++) {
+      this.bgStars.push({
+        x: Math.random(), y: Math.random(),
+        r: 1 + Math.random() * 2.2,
+        vx: (Math.random() - 0.5) * 0.00018,
+        vy: -0.00015 - Math.random() * 0.00035,
+        hue: Math.random() > 0.5 ? '#ff4fa3' : '#00e5ff'
+      });
+    }
+  },
+
+  spawnHit(x, y, color, text, textColor) {
+    this.rings.push({ x, y, r: 24, maxR: 82, alpha: 1, color });
+    this.judgments.push({ x, y: y - 10, text, color: textColor, alpha: 1, life: 0.65 });
+    for (let i = 0; i < 12; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const spd = 90 + Math.random() * 190;
+      this.particles.push({
+        x, y, vx: Math.cos(a) * spd, vy: Math.sin(a) * spd,
+        r: 2.5 + Math.random() * 3.5, alpha: 1, color
+      });
+    }
+  },
+
+  clear() {
+    this.particles = [];
+    this.rings = [];
+    this.judgments = [];
+  },
+
+  update(dt) {
+    for (let i = this.particles.length - 1; i >= 0; i--) {
+      const p = this.particles[i];
+      p.x += p.vx * dt; p.y += p.vy * dt;
+      p.vx *= 0.94; p.vy *= 0.94;
+      p.alpha -= dt * 2.1;
+      if (p.alpha <= 0) this.particles.splice(i, 1);
+    }
+    for (let i = this.rings.length - 1; i >= 0; i--) {
+      const r = this.rings[i];
+      r.r += (r.maxR - r.r) * Math.min(1, dt * 11);
+      r.alpha -= dt * 2.6;
+      if (r.alpha <= 0) this.rings.splice(i, 1);
+    }
+    for (let i = this.judgments.length - 1; i >= 0; i--) {
+      const j = this.judgments[i];
+      j.y -= 28 * dt;
+      j.life -= dt;
+      j.alpha = Math.max(0, j.life / 0.65);
+      if (j.life <= 0) this.judgments.splice(i, 1);
+    }
+  }
+};
+
+/* ============================================================================
+   5. ANA OYUN VE FİZİK MOTORU
+   ============================================================================ */
+const Game = {
+  canvas: null,
+  ctx: null,
+  state: 'menu', // menu | playing | paused | results
+  mods: new Set(),
+
+  // Aktif oturum değişkenleri
+  map: null,
+  objs: [],
+  speedRate: 1.0,
+  playStartCtxTime: 0,
+  playStartSongTime: 0,
+  songTime: 0,
+  pausedSongTime: 0,
+
+  // İstatistikler
+  score: 0,
+  combo: 0,
+  maxCombo: 0,
+  hp: 100,
+  counts: { 300: 0, 100: 0, 50: 0, miss: 0 },
+  hitErrors: [],
+
+  // İmleç ve Giriş
+  mouseScreen: { x: 400, y: 300 },
+  cursorPf: { x: 400, y: 300 },
+  cursorTrail: [],
+  pfRect: { x: 0, y: 0, scale: 1, w: 800, h: 600 },
+  keysDown: { k1: false, k2: false, m1: false, m2: false },
+  keyCounts: { k1: 0, k2: 0, m1: 0, m2: 0 },
+  lastSpinAngle: null,
+
+  // Zamanlama
+  lastFrameTime: 0,
+
+  init() {
+    this.canvas = document.getElementById('gameCanvas');
+    this.ctx = this.canvas.getContext('2d');
+    Effects.initBg();
+    this.resize();
+    window.addEventListener('resize', () => this.resize());
+    this.bindInputs();
+    requestAnimationFrame(ts => this.loop(ts));
+  },
+
+  resize() {
+    const dpr = window.devicePixelRatio || 1;
+    const w = window.innerWidth, h = window.innerHeight;
+    this.canvas.width = w * dpr;
+    this.canvas.height = h * dpr;
+    this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    // 800x600 oyun alanını merkeze ölçekle
+    const padX = w * 0.9, padY = h * 0.84;
+    const scale = Math.min(padX / 800, padY / 600);
+    this.pfRect = {
+      scale,
+      w: 800 * scale,
+      h: 600 * scale,
+      x: (w - 800 * scale) / 2,
+      y: (h - 600 * scale) / 2 + 12
+    };
+  },
+
+  screenToPlayfield(sx, sy) {
+    return {
+      x: (sx - this.pfRect.x) / this.pfRect.scale,
+      y: (sy - this.pfRect.y) / this.pfRect.scale
+    };
+  },
+
+  getModMultiplier() {
+    if (this.mods.has('AT')) return 0;
+    let m = 1.0;
+    if (this.mods.has('NF')) m *= 0.50;
+    if (this.mods.has('EZ')) m *= 0.50;
+    if (this.mods.has('HD')) m *= 1.06;
+    if (this.mods.has('HR')) m *= 1.06;
+    if (this.mods.has('DT')) m *= 1.12;
+    return m;
+  },
+
+  toggleMod(mod) {
+    if (mod === 'EZ' && this.mods.has('HR')) this.mods.delete('HR');
+    if (mod === 'HR' && this.mods.has('EZ')) this.mods.delete('EZ');
+    if (this.mods.has(mod)) this.mods.delete(mod);
+    else this.mods.add(mod);
+    UI.updateModsUI();
+  },
+
+  startSelected() {
+    const map = BeatmapManager.maps[BeatmapManager.selectedIndex];
+    if (!map) return;
+    this.startMap(map);
+  },
+
+  startMap(map) {
+    AudioEngine.init();
+    AudioEngine.stopAllMusic();
+    Effects.clear();
+
+    this.map = map;
+    this.speedRate = this.mods.has('DT') ? 1.35 : 1.0;
+    const isHR = this.mods.has('HR');
+
+    // Harita nesnelerini kopyala (HR varsa dikey çevir)
+    this.objs = map.objects.map(o => {
+      const copy = JSON.parse(JSON.stringify(o));
+      if (isHR) {
+        copy.y = 600 - copy.y;
+        if (copy.type === 'slider') {
+          copy.p0.y = 600 - copy.p0.y;
+          copy.p1.y = 600 - copy.p1.y;
+          copy.p2.y = 600 - copy.p2.y;
+          copy.path.forEach(p => p.y = 600 - p.y);
+        }
+      }
+      copy.state = 'pending'; // pending | active | done | missed
+      copy.headHit = false;
+      copy.tracking = false;
+      copy.trackRatio = 0;
+      copy.spinRot = 0;
+      copy.spinReq = 14; // Radyan (~2.2 tam tur)
+      return copy;
+    });
+
+    // İstatistikleri sıfırla
+    this.score = 0;
+    this.combo = 0;
+    this.maxCombo = 0;
+    this.hp = 100;
+    this.counts = { 300: 0, 100: 0, 50: 0, miss: 0 };
+    this.hitErrors = [];
+    this.keyCounts = { k1: 0, k2: 0, m1: 0, m2: 0 };
+    this.cursorTrail = [];
+    this.lastSpinAngle = null;
+
+    this.songTime = -0.6; // Kısa geri sayım payı
+    this.playStartSongTime = this.songTime;
+    this.playStartCtxTime = AudioEngine.ctx.currentTime;
+    this.state = 'playing';
+
+    // Müzik başlat
+    if (map.isCustom && map.audioBuffer) {
+      setTimeout(() => {
+        if (this.state === 'playing' && this.map === map) {
+          AudioEngine.startCustomBuffer(map.audioBuffer, Math.max(0, this.songTime), this.speedRate);
+        }
+      }, 600 / this.speedRate);
+    } else {
+      AudioEngine.startSynth(map.trackId, map.bpm, 0);
+    }
+
+    UI.showScreen(null);
+    document.body.classList.add('playing');
+    document.getElementById('hudLayer').classList.add('active');
+    document.getElementById('hudSongLabel').textContent = `${map.title} [${map.diff}]`;
+    document.getElementById('koK1Lbl').textContent = Storage.settings.key1Label;
+    document.getElementById('koK2Lbl').textContent = Storage.settings.key2Label;
+    this.updateHudMods();
+    this.updateHud();
+  },
+
+  pause() {
+    if (this.state !== 'playing') return;
+    this.state = 'paused';
+    this.pausedSongTime = this.songTime;
+    AudioEngine.stopAllMusic();
+    document.body.classList.remove('playing');
+    UI.showScreen('pauseScreen');
+  },
+
+  resume() {
+    if (this.state !== 'paused') return;
+    AudioEngine.init();
+    this.playStartSongTime = this.pausedSongTime;
+    this.playStartCtxTime = AudioEngine.ctx.currentTime;
+    this.state = 'playing';
+
+    if (this.map.isCustom && this.map.audioBuffer) {
+      if (this.pausedSongTime >= 0) {
+        AudioEngine.startCustomBuffer(this.map.audioBuffer, this.pausedSongTime, this.speedRate);
+      }
+    } else {
+      AudioEngine.startSynth(this.map.trackId, this.map.bpm, Math.max(0, this.pausedSongTime));
+    }
+
+    UI.showScreen(null);
+    document.body.classList.add('playing');
+  },
+
+  retry() {
+    if (!this.map) return;
+    this.startMap(this.map);
+  },
+
+  quitToSelect() {
+    AudioEngine.stopAllMusic();
+    this.state = 'menu';
+    document.body.classList.remove('playing');
+    document.getElementById('hudLayer').classList.remove('active');
+    UI.showScreen('songSelectScreen');
+  },
+
+  skipIntro() {
+    if (this.state !== 'playing' || !this.objs.length) return;
+    const firstTime = this.objs[0].time;
+    if (this.songTime < firstTime - 2.2) {
+      const target = firstTime - 1.5;
+      this.playStartSongTime = target;
+      this.playStartCtxTime = AudioEngine.ctx.currentTime;
+      this.songTime = target;
+      if (this.map.isCustom && this.map.audioBuffer) {
+        AudioEngine.startCustomBuffer(this.map.audioBuffer, target, this.speedRate);
+      } else {
+        AudioEngine.startSynth(this.map.trackId, this.map.bpm, target);
+      }
+    }
+  },
+
+  getTimingWindows() {
+    let mult = this.map.od || 1.0;
+    if (this.mods.has('EZ')) mult *= 1.35;
+    if (this.mods.has('HR')) mult *= 0.8;
+    return {
+      w300: 0.035 * mult,
+      w100: 0.075 * mult,
+      w50:  0.120 * mult,
+      wMiss: 0.165 * mult
+    };
+  },
+
+  getCircleRadius() {
+    let r = this.map.cs || 36;
+    if (this.mods.has('EZ')) r *= 1.25;
+    if (this.mods.has('HR')) r *= 0.82;
+    return r;
+  },
+
+  getApproachTime() {
+    let ar = this.map.ar || 0.85;
+    if (this.mods.has('EZ')) ar *= 1.25;
+    if (this.mods.has('HR')) ar *= 0.85;
+    return ar;
+  },
+
+  getSliderBallPos(obj, time) {
+    const elapsed = Math.max(0, time - obj.time);
+    const total = obj.endTime - obj.time;
+    const norm = Math.min(1, elapsed / total);
+    const segTotal = norm * obj.repeats;
+    const segIdx = Math.min(obj.repeats - 1, Math.floor(segTotal));
+    let segT = segTotal - segIdx;
+    if (segIdx % 2 === 1) segT = 1 - segT;
+    return BeatmapManager.quadBezier(obj.p0, obj.p1, obj.p2, segT);
+  },
+
+  registerJudgment(val, x, y, color, errMs = null) {
+    if (errMs !== null) this.hitErrors.push(errMs);
+    const diffMult = Math.max(1, Math.round(this.map.stars));
+    const modMult = this.getModMultiplier();
+
+    if (val === 0) {
+      this.counts.miss++;
+      if (this.combo >= 8) AudioEngine.playHit('miss');
+      this.combo = 0;
+      this.hp = Math.max(0, this.hp - (this.mods.has('EZ') ? 8 : 14));
+      Effects.spawnHit(x, y, '#ff4757', 'X', '#ff4757');
+    } else {
+      this.counts[val]++;
+      this.combo++;
+      if (this.combo > this.maxCombo) this.maxCombo = this.combo;
+      const gained = Math.round(val * (1 + (this.combo * diffMult * modMult) / 25));
+      this.score += gained;
+      const hpGain = val === 300 ? 5.5 : (val === 100 ? 2.5 : 0.5);
+      this.hp = Math.min(100, this.hp + hpGain);
+      const col = val === 300 ? '#00e5ff' : (val === 100 ? '#06d6a0' : '#ffd166');
+      Effects.spawnHit(x, y, color, String(val), col);
+      AudioEngine.playHit(val === 300 ? 'normal' : 'clap');
+    }
+
+    const comboEl = document.getElementById('hudCombo');
+    comboEl.style.transform = 'scale(1.18)';
+    setTimeout(() => comboEl.style.transform = 'scale(1)', 70);
+    this.updateHud();
+  },
+
+  handleHitPress() {
+    if (this.state !== 'playing' || this.mods.has('AT')) return;
+    const t = this.songTime - (Storage.settings.offsetMs / 1000);
+    const win = this.getTimingWindows();
+    const r = this.getCircleRadius();
+
+    // Tıklama anında imlecin altında ve zaman penceresindeki en erken nesneyi bul
+    for (const o of this.objs) {
+      if (o.state !== 'pending') continue;
+      if (o.type === 'spinner') continue;
+
+      const dt = t - o.time;
+      if (dt < -win.wMiss) break; // Henüz zamanı gelmemiş
+      if (Math.abs(dt) <= win.wMiss) {
+        const dx = this.cursorPf.x - o.x;
+        const dy = this.cursorPf.y - o.y;
+        if (dx * dx + dy * dy <= (r * 1.18) * (r * 1.18)) {
+          const absDt = Math.abs(dt);
+          const errMs = Math.round(dt * 1000);
+
+          if (o.type === 'circle') {
+            o.state = 'done';
+            if (absDt <= win.w300) this.registerJudgment(300, o.x, o.y, o.color, errMs);
+            else if (absDt <= win.w100) this.registerJudgment(100, o.x, o.y, o.color, errMs);
+            else if (absDt <= win.w50) this.registerJudgment(50, o.x, o.y, o.color, errMs);
+            else this.registerJudgment(0, o.x, o.y, o.color, errMs);
+          } else if (o.type === 'slider') {
+            o.state = 'active';
+            o.headHit = true;
+            o.tracking = true;
+            AudioEngine.playHit('whistle');
+            this.hitErrors.push(errMs);
+          }
+          return;
+        }
+      }
+    }
+  },
+
+  isAnyKeyHeld() {
+    return this.keysDown.k1 || this.keysDown.k2 || this.keysDown.m1 || this.keysDown.m2;
+  },
+
+  finishGame(failed = false) {
+    AudioEngine.stopAllMusic();
+    this.state = 'results';
+    document.body.classList.remove('playing');
+    document.getElementById('hudLayer').classList.remove('active');
+
+    const acc = this.calcAccuracy();
+    const grade = failed ? 'D' : this.calcGrade(acc);
+
+    // Auto mod veya Fail değilse skoru kaydet
+    if (!failed && !this.mods.has('AT')) {
+      Storage.saveScore(this.map.id, {
+        title: this.map.title,
+        diff: this.map.diff,
+        score: this.score,
+        acc: acc,
+        maxCombo: this.maxCombo,
+        grade: grade,
+        mods: Array.from(this.mods).join(',')
+      });
+    }
+
+    UI.showResults(failed, grade, acc);
+  },
+
+  calcAccuracy() {
+    const total = this.counts[300] + this.counts[100] + this.counts[50] + this.counts.miss;
+    if (total === 0) return 100;
+    const weighted = this.counts[300] * 300 + this.counts[100] * 100 + this.counts[50] * 50;
+    return (weighted / (total * 300)) * 100;
+  },
+
+  calcGrade(acc) {
+    if (acc >= 100 && this.counts.miss === 0) return 'SS';
+    if (acc >= 95 && this.counts.miss === 0) return 'S';
+    if (acc >= 90) return 'A';
+    if (acc >= 80) return 'B';
+    if (acc >= 70) return 'C';
+    return 'D';
+  },
+
+  updateHud() {
+    document.getElementById('hudScore').textContent = String(this.score).padStart(7, '0');
+    document.getElementById('hudAcc').textContent = this.calcAccuracy().toFixed(2) + '%';
+    document.getElementById('hudCombo').textContent = this.combo + 'x';
+    document.getElementById('hudHpFill').style.width = Math.max(0, Math.min(100, this.hp)) + '%';
+    if (this.map) {
+      const pct = Math.max(0, Math.min(100, (this.songTime / this.map.duration) * 100));
+      document.getElementById('hudProgressFill').style.width = pct + '%';
+    }
+  },
+
+  updateHudMods() {
+    const el = document.getElementById('hudMods');
+    el.innerHTML = '';
+    this.mods.forEach(m => {
+      const s = document.createElement('span');
+      s.className = 'hud-mod-badge';
+      s.textContent = m;
+      el.appendChild(s);
+    });
+  },
+
+  // AUTO MOD (Yapay Zeka İmleç ve Tıklama)
+  updateAutoMod(t) {
+    const next = this.objs.find(o => o.state === 'pending' || o.state === 'active');
+    if (!next) return;
+
+    let tx = next.x, ty = next.y;
+    if (next.type === 'slider' && t >= next.time) {
+      const p = this.getSliderBallPos(next, t);
+      tx = p.x; ty = p.y;
+    } else if (next.type === 'spinner' && t >= next.time) {
+      const a = t * 24;
+      tx = 400 + Math.cos(a) * 95;
+      ty = 300 + Math.sin(a) * 95;
+    }
+
+    this.cursorPf.x += (tx - this.cursorPf.x) * 0.35;
+    this.cursorPf.y += (ty - this.cursorPf.y) * 0.35;
+
+    if (next.state === 'pending' && t >= next.time) {
+      if (next.type === 'circle') {
+        next.state = 'done';
+        this.registerJudgment(300, next.x, next.y, next.color, 0);
+      } else if (next.type === 'slider') {
+        next.state = 'active';
+        next.headHit = true;
+        next.tracking = true;
+        AudioEngine.playHit('whistle');
+      } else if (next.type === 'spinner') {
+        next.state = 'active';
+      }
+    }
+  },
+
+  updatePlaying(dt) {
+    this.songTime = (AudioEngine.ctx.currentTime - this.playStartCtxTime) * this.speedRate + this.playStartSongTime;
+    const t = this.songTime - (Storage.settings.offsetMs / 1000);
+
+    // Yerleşik sentezleyiciyi besle
+    if (!this.map.isCustom && this.songTime >= 0) {
+      AudioEngine.updateSynth(this.songTime, this.speedRate, this.map.duration);
+    }
+
+    // Giriş atlama göstergesi
+    const skipEl = document.getElementById('skipPrompt');
+    if (this.objs.length && this.songTime < this.objs[0].time - 2.2) {
+      skipEl.style.display = 'block';
+    } else {
+      skipEl.style.display = 'none';
+    }
+
+    // Auto mod aktifse
+    if (this.mods.has('AT')) this.updateAutoMod(t);
+
+    // Can azalması (HP Drain)
+    if (this.songTime > 1.5 && !this.mods.has('AT')) {
+      const drain = (this.mods.has('HR') ? 3.8 : (this.mods.has('EZ') ? 1.8 : 2.7)) * dt;
+      this.hp = Math.max(0, this.hp - drain);
+      if (this.hp <= 0 && !this.mods.has('NF')) {
+        this.finishGame(true);
+        return;
+      }
+    }
+
+    const win = this.getTimingWindows();
+    const r = this.getCircleRadius();
+    const held = this.isAnyKeyHeld() || this.mods.has('AT');
+
+    // Nesne durumlarını güncelle
+    for (const o of this.objs) {
+      if (o.state === 'done' || o.state === 'missed') continue;
+
+      if (o.type === 'circle') {
+        if (t - o.time > win.wMiss) {
+          o.state = 'missed';
+          this.registerJudgment(0, o.x, o.y, o.color);
+        }
+      } else if (o.type === 'slider') {
+        if (o.state === 'pending' && t - o.time > win.wMiss) {
+          o.state = 'active';
+          o.headHit = false;
+        }
+        if (o.state === 'active') {
+          const ball = this.getSliderBallPos(o, t);
+          const dx = this.cursorPf.x - ball.x;
+          const dy = this.cursorPf.y - ball.y;
+          const inside = (dx * dx + dy * dy) <= (r * 2.1) * (r * 2.1);
+          o.tracking = held && inside;
+          if (o.tracking) {
+            o.trackRatio += dt / Math.max(0.05, o.endTime - o.time);
+          }
+          if (t >= o.endTime) {
+            o.state = 'done';
+            const endPos = this.getSliderBallPos(o, o.endTime);
+            if (o.trackRatio >= 0.72 && o.headHit) this.registerJudgment(300, endPos.x, endPos.y, o.color);
+            else if (o.trackRatio >= 0.42) this.registerJudgment(100, endPos.x, endPos.y, o.color);
+            else if (o.trackRatio >= 0.18) this.registerJudgment(50, endPos.x, endPos.y, o.color);
+            else this.registerJudgment(0, endPos.x, endPos.y, o.color);
+          }
+        }
+      } else if (o.type === 'spinner') {
+        if (o.state === 'pending' && t >= o.time) o.state = 'active';
+        if (o.state === 'active') {
+          if (this.mods.has('AT')) {
+            o.spinRot += dt * 16;
+          } else if (held) {
+            const ang = Math.atan2(this.cursorPf.y - 300, this.cursorPf.x - 400);
+            if (this.lastSpinAngle !== null) {
+              let delta = ang - this.lastSpinAngle;
+              while (delta > Math.PI) delta -= Math.PI * 2;
+              while (delta < -Math.PI) delta += Math.PI * 2;
+              o.spinRot += Math.abs(delta);
+            }
+            this.lastSpinAngle = ang;
+          } else {
+            this.lastSpinAngle = null;
+          }
+
+          if (t >= o.endTime) {
+            o.state = 'done';
+            this.lastSpinAngle = null;
+            const ratio = o.spinRot / o.spinReq;
+            if (ratio >= 1.0) this.registerJudgment(300, 400, 300, o.color);
+            else if (ratio >= 0.65) this.registerJudgment(100, 400, 300, o.color);
+            else if (ratio >= 0.35) this.registerJudgment(50, 400, 300, o.color);
+            else this.registerJudgment(0, 400, 300, o.color);
+          }
+        }
+      }
+    }
+
+    // İmleç izi güncelle
+    this.cursorTrail.push({ x: this.cursorPf.x, y: this.cursorPf.y, alpha: 0.85 });
+    if (this.cursorTrail.length > 18) this.cursorTrail.shift();
+    for (const tr of this.cursorTrail) tr.alpha -= dt * 3.8;
+
+    this.updateHud();
+
+    // Şarkı bitti mi?
+    const lastObjEnd = this.objs.length ? Math.max(...this.objs.map(o => o.endTime || o.time)) : 5;
+    if (this.songTime >= Math.min(this.map.duration, lastObjEnd + 2.2)) {
+      this.finishGame(false);
+    }
+  },
+
+  /* ==================== ÇİZİM MOTORU ==================== */
+  drawBackground(w, h, dt) {
+    const ctx = this.ctx;
+    const energy = AudioEngine.getEnergyLevel();
+
+    // Koyu gradyan arka plan
+    const grad = ctx.createRadialGradient(w * 0.5, h * 0.45, 40, w * 0.5, h * 0.5, Math.max(w, h) * 0.75);
+    grad.addColorStop(0, `rgba(${32 + energy * 55}, 18, ${54 + energy * 45}, 1)`);
+    grad.addColorStop(1, '#090a10');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, w, h);
+
+    // Yıldız / Parçacık akışı
+    for (const s of Effects.bgStars) {
+      s.x += s.vx; s.y += s.vy * (1 + energy * 2.5);
+      if (s.y < 0) { s.y = 1; s.x = Math.random(); }
+      if (s.x < 0) s.x = 1; if (s.x > 1) s.x = 0;
+      ctx.fillStyle = s.hue;
+      ctx.globalAlpha = 0.25 + energy * 0.35;
+      ctx.beginPath();
+      ctx.arc(s.x * w, s.y * h, s.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+
+    // Menüde ses görselleştirici çubukları & logo nabzı
+    if (this.state === 'menu') {
+      const logo = document.getElementById('logoCircle');
+      if (logo) {
+        const pulse = 1 + Math.sin(performance.now() * 0.005) * 0.025 + energy * 0.1;
+        logo.style.transform = `scale(${pulse.toFixed(3)})`;
+      }
+      const bars = 42;
+      const bw = w / bars;
+      for (let i = 0; i < bars; i++) {
+        const val = AudioEngine.freqData ? AudioEngine.freqData[i % AudioEngine.freqData.length] / 255 : (0.12 + 0.08 * Math.sin(performance.now() * 0.003 + i * 0.4));
+        const bh = val * 110;
+        ctx.fillStyle = i % 2 === 0 ? 'rgba(255,79,163,0.16)' : 'rgba(0,229,255,0.14)';
+        ctx.fillRect(i * bw + 2, h - bh, bw - 4, bh);
+      }
+    }
+
+    // Oyun içi arka plan karartma
+    if (this.state === 'playing' || this.state === 'paused') {
+      ctx.fillStyle = `rgba(5, 6, 10, ${Storage.settings.bgDim})`;
+      ctx.fillRect(0, 0, w, h);
+    }
+  },
+
+  drawPlayfield() {
+    const ctx = this.ctx;
+    const { x: px, y: py, scale, w, h } = this.pfRect;
+
+    ctx.save();
+    // Oyun alanı çerçevesi
+    ctx.strokeStyle = 'rgba(255,255,255,0.08)';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(px, py, w, h);
+
+    ctx.translate(px, py);
+    ctx.scale(scale, scale);
+
+    const t = this.songTime - (Storage.settings.offsetMs / 1000);
+    const ar = this.getApproachTime();
+    const r = this.getCircleRadius();
+    const isHD = this.mods.has('HD');
+
+    // Takip Çizgileri (Follow Points)
+    ctx.strokeStyle = 'rgba(255,255,255,0.18)';
+    ctx.setLineDash([6, 8]);
+    ctx.lineWidth = 2;
+    for (let i = 0; i < this.objs.length - 1; i++) {
+      const a = this.objs[i], b = this.objs[i + 1];
+      if (a.type === 'spinner' || b.type === 'spinner') continue;
+      if (b.time - t > 0 && b.time - t < ar * 0.95 && a.state !== 'done' && a.state !== 'missed') {
+        const ax = a.type === 'slider' ? (a.repeats % 2 === 1 ? a.p2.x : a.p0.x) : a.x;
+        const ay = a.type === 'slider' ? (a.repeats % 2 === 1 ? a.p2.y : a.p0.y) : a.y;
+        ctx.beginPath();
+        ctx.moveTo(ax, ay);
+        ctx.lineTo(b.x, b.y);
+        ctx.stroke();
+      }
+    }
+    ctx.setLineDash([]);
+
+    // Görünür nesneleri tersten çiz (ilk vurulacak en üstte)
+    for (let i = this.objs.length - 1; i >= 0; i--) {
+      const o = this.objs[i];
+      if (o.state === 'done' || o.state === 'missed') continue;
+      const timeUntil = o.time - t;
+      if (timeUntil > ar) continue;
+
+      let alpha = Math.min(1, (ar - timeUntil) / (ar * 0.35));
+      if (isHD && o.type !== 'spinner') {
+        // Hidden: vuruşa yaklaştıkça solar
+        if (timeUntil < ar * 0.45) {
+          alpha = Math.max(0, timeUntil / (ar * 0.45));
+        }
+      }
+
+      if (o.type === 'spinner') {
+        this.drawSpinner(ctx, o, t);
+      } else if (o.type === 'slider') {
+        this.drawSlider(ctx, o, t, ar, r, alpha, isHD);
+      } else {
+        this.drawCircle(ctx, o, timeUntil, ar, r, alpha, isHD);
+      }
+    }
+
+    // Efektler (halkalar, parçacıklar, 300/100/50 yazıları)
+    for (const ring of Effects.rings) {
+      ctx.strokeStyle = ring.color;
+      ctx.globalAlpha = Math.max(0, ring.alpha);
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(ring.x, ring.y, ring.r, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    for (const p of Effects.particles) {
+      ctx.fillStyle = p.color;
+      ctx.globalAlpha = Math.max(0, p.alpha);
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    for (const j of Effects.judgments) {
+      ctx.globalAlpha = Math.max(0, j.alpha);
+      ctx.font = '900 28px Segoe UI, sans-serif';
+      ctx.fillStyle = j.color;
+      ctx.fillText(j.text, j.x, j.y);
+    }
+    ctx.globalAlpha = 1;
+
+    // İmleç İzi ve Özel İmleç
+    const cSize = 14 * Storage.settings.cursorSize;
+    for (let i = 0; i < this.cursorTrail.length; i++) {
+      const tr = this.cursorTrail[i];
+      if (tr.alpha <= 0) continue;
+      ctx.fillStyle = '#ff4fa3';
+      ctx.globalAlpha = tr.alpha * 0.42;
+      ctx.beginPath();
+      ctx.arc(tr.x, tr.y, cSize * (0.35 + (i / this.cursorTrail.length) * 0.55), 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    // Ana İmleç
+    ctx.beginPath();
+    ctx.arc(this.cursorPf.x, this.cursorPf.y, cSize, 0, Math.PI * 2);
+    ctx.fillStyle = '#ffffff';
+    ctx.shadowColor = '#00e5ff';
+    ctx.shadowBlur = 16;
+    ctx.fill();
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = '#ff4fa3';
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+
+    ctx.restore();
+  },
+
+  drawCircle(ctx, o, timeUntil, ar, r, alpha, isHD) {
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, alpha);
+
+    // İç daire
+    ctx.beginPath();
+    ctx.arc(o.x, o.y, r, 0, Math.PI * 2);
+    ctx.fillStyle = o.color;
+    ctx.fill();
+    ctx.lineWidth = 4.5;
+    ctx.strokeStyle = '#ffffff';
+    ctx.stroke();
+
+    // Kombo numarası
+    ctx.fillStyle = '#ffffff';
+    ctx.font = `900 ${Math.round(r * 0.72)}px Segoe UI, sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(o.comboNum, o.x, o.y + 1);
+
+    // Yaklaşım halkası (Approach Circle)
+    if (!isHD && timeUntil >= 0) {
+      const ratio = timeUntil / ar;
+      const appR = r + r * 2.1 * ratio;
+      ctx.beginPath();
+      ctx.arc(o.x, o.y, appR, 0, Math.PI * 2);
+      ctx.lineWidth = 3.2;
+      ctx.strokeStyle = o.color;
+      ctx.stroke();
+    }
+    ctx.restore();
+  },
+
+  drawSlider(ctx, o, t, ar, r, alpha, isHD) {
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, alpha);
+
+    // Dış beyaz kenarlık
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    ctx.moveTo(o.path[0].x, o.path[0].y);
+    for (let i = 1; i < o.path.length; i++) ctx.lineTo(o.path[i].x, o.path[i].y);
+    ctx.lineWidth = r * 2;
+    ctx.strokeStyle = 'rgba(255,255,255,0.85)';
+    ctx.stroke();
+
+    // İç koyu yol
+    ctx.lineWidth = r * 1.72;
+    ctx.strokeStyle = 'rgba(18, 20, 34, 0.92)';
+    ctx.stroke();
+
+    // Renkli merkez şerit
+    ctx.lineWidth = r * 0.25;
+    ctx.strokeStyle = o.color;
+    ctx.stroke();
+
+    // Ters ok (Repeat Arrow)
+    if (o.repeats > 1) {
+      ctx.fillStyle = '#ffffff';
+      ctx.font = '900 20px Segoe UI, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('↩', o.p2.x, o.p2.y);
+    }
+
+    // Başlangıç dairesi (henüz aktif olmadıysa)
+    const timeUntil = o.time - t;
+    if (timeUntil > -0.05) {
+      this.drawCircle(ctx, o, timeUntil, ar, r, alpha, isHD);
+    }
+
+    // Takip Topu (Slider Ball)
+    if (t >= o.time && t <= o.endTime) {
+      const ball = this.getSliderBallPos(o, t);
+      if (o.tracking) {
+        ctx.beginPath();
+        ctx.arc(ball.x, ball.y, r * 1.65, 0, Math.PI * 2);
+        ctx.strokeStyle = '#00e5ff';
+        ctx.lineWidth = 3;
+        ctx.stroke();
+      }
+      ctx.beginPath();
+      ctx.arc(ball.x, ball.y, r * 0.88, 0, Math.PI * 2);
+      ctx.fillStyle = '#ffffff';
+      ctx.fill();
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = o.color;
+      ctx.stroke();
+    }
+
+    ctx.restore();
+  },
+
+  drawSpinner(ctx, o, t) {
+    if (t < o.time - 0.3 || t > o.endTime) return;
+    ctx.save();
+    const prog = Math.min(1, o.spinRot / o.spinReq);
+    const timeRatio = Math.max(0, (o.endTime - t) / (o.endTime - o.time));
+
+    // Dış küçülen süre çemberi
+    ctx.beginPath();
+    ctx.arc(400, 300, 45 + 175 * timeRatio, 0, Math.PI * 2);
+    ctx.strokeStyle = 'rgba(0,229,255,0.65)';
+    ctx.lineWidth = 5;
+    ctx.stroke();
+
+    // İlerleme diski
+    ctx.beginPath();
+    ctx.arc(400, 300, 35 + 145 * prog, 0, Math.PI * 2);
+    ctx.fillStyle = prog >= 1 ? 'rgba(6,214,160,0.35)' : 'rgba(255,79,163,0.28)';
+    ctx.fill();
+    ctx.strokeStyle = prog >= 1 ? '#06d6a0' : '#ff4fa3';
+    ctx.lineWidth = 4;
+    ctx.stroke();
+
+    // Dönen merkez çizgileri
+    ctx.translate(400, 300);
+    ctx.rotate(o.spinRot);
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 4;
+    for (let i = 0; i < 4; i++) {
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(0, -65);
+      ctx.stroke();
+      ctx.rotate(Math.PI / 2);
+    }
+    ctx.restore();
+
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '900 22px Segoe UI, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(prog >= 1 ? 'TEMİZ! (+BONUS)' : 'DÖNDÜR!', 400, 480);
+  },
+
+  loop(ts) {
+    const dt = Math.min(0.05, (ts - (this.lastFrameTime || ts)) / 1000);
+    this.lastFrameTime = ts;
+
+    const w = window.innerWidth, h = window.innerHeight;
+    this.drawBackground(w, h, dt);
+
+    if (this.state === 'playing') {
+      this.updatePlaying(dt);
+      Effects.update(dt);
+      this.drawPlayfield();
+    } else if (this.state === 'paused') {
+      this.drawPlayfield();
+    }
+
+    requestAnimationFrame(nextTs => this.loop(nextTs));
+  },
+
+  bindInputs() {
+    window.addEventListener('mousemove', e => {
+      this.mouseScreen.x = e.clientX;
+      this.mouseScreen.y = e.clientY;
+      if (!this.mods.has('AT')) {
+        this.cursorPf = this.screenToPlayfield(e.clientX, e.clientY);
+      }
+    });
+
+    window.addEventListener('mousedown', e => {
+      AudioEngine.init();
+      if (this.state !== 'playing') return;
+      if (e.button === 0) {
+        this.keysDown.m1 = true; this.keyCounts.m1++;
+        this.setKeyOverlay('koM1', 'koM1Cnt', true, this.keyCounts.m1);
+        this.handleHitPress();
+      } else if (e.button === 2) {
+        this.keysDown.m2 = true; this.keyCounts.m2++;
+        this.setKeyOverlay('koM2', 'koM2Cnt', true, this.keyCounts.m2);
+        this.handleHitPress();
+      }
+    });
+
+    window.addEventListener('mouseup', e => {
+      if (e.button === 0) { this.keysDown.m1 = false; this.setKeyOverlay('koM1', 'koM1Cnt', false, this.keyCounts.m1); }
+      if (e.button === 2) { this.keysDown.m2 = false; this.setKeyOverlay('koM2', 'koM2Cnt', false, this.keyCounts.m2); }
+    });
+
+    window.addEventListener('contextmenu', e => {
+      if (this.state === 'playing') e.preventDefault();
+    });
+
+    window.addEventListener('keydown', e => {
+      if (UI.listeningKeyBind) {
+        UI.finishKeyBind(e);
+        return;
+      }
+      if (e.repeat) return;
+
+      if (e.code === 'Escape') {
+        if (this.state === 'playing') this.pause();
+        else if (this.state === 'paused') this.resume();
+        return;
+      }
+      if (e.code === 'KeyR' && (this.state === 'playing' || this.state === 'paused')) {
+        this.retry();
+        return;
+      }
+      if (e.code === 'Space' && this.state === 'playing') {
+        e.preventDefault();
+        this.skipIntro();
+        return;
+      }
+
+      if (this.state === 'playing') {
+        if (e.code === Storage.settings.key1) {
+          this.keysDown.k1 = true; this.keyCounts.k1++;
+          this.setKeyOverlay('koK1', 'koK1Cnt', true, this.keyCounts.k1);
+          this.handleHitPress();
+        } else if (e.code === Storage.settings.key2) {
+          this.keysDown.k2 = true; this.keyCounts.k2++;
+          this.setKeyOverlay('koK2', 'koK2Cnt', true, this.keyCounts.k2);
+          this.handleHitPress();
+        }
+      }
+    });
+
+    window.addEventListener('keyup', e => {
+      if (e.code === Storage.settings.key1) {
+        this.keysDown.k1 = false;
+        this.setKeyOverlay('koK1', 'koK1Cnt', false, this.keyCounts.k1);
+      } else if (e.code === Storage.settings.key2) {
+        this.keysDown.k2 = false;
+        this.setKeyOverlay('koK2', 'koK2Cnt', false, this.keyCounts.k2);
+      }
+    });
+  },
+
+  setKeyOverlay(boxId, cntId, pressed, count) {
+    const b = document.getElementById(boxId);
+    const c = document.getElementById(cntId);
+    if (b) b.classList.toggle('pressed', pressed);
+    if (c) c.textContent = count;
+  }
+};
+
+/* ============================================================================
+   6. ARAYÜZ KONTROLCÜSÜ (UI Manager)
+   ============================================================================ */
+const UI = {
+  prevScreen: 'titleScreen',
+  listeningKeyBind: null,
+
+  init() {
+    document.getElementById('logoBtn').addEventListener('click', () => {
+      AudioEngine.init();
+      AudioEngine.playHit('normal');
+      this.showScreen('songSelectScreen');
+    });
+
+    // Mod butonları
+    document.querySelectorAll('.mod-chip').forEach(btn => {
+      btn.addEventListener('click', () => Game.toggleMod(btn.dataset.mod));
+    });
+
+    this.bindSettingsControls();
+    this.bindUploadControls();
+    this.renderSongList();
+    this.updateSongDetails();
+    this.updateModsUI();
+  },
+
+  showScreen(id) {
+    document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+    if (id) {
+      document.getElementById(id).classList.add('active');
+      if (id === 'titleScreen' || id === 'songSelectScreen') this.prevScreen = id;
+    }
+    if (id === 'songSelectScreen') {
+      this.renderSongList();
+      this.updateSongDetails();
+    }
+  },
+
+  closeModal(id) {
+    document.getElementById(id).classList.remove('active');
+    document.getElementById(this.prevScreen).classList.add('active');
+  },
+
+  formatDur(sec) {
+    const m = Math.floor(sec / 60);
+    const s = Math.floor(sec % 60);
+    return `${m}:${String(s).padStart(2, '0')}`;
+  },
+
+  renderSongList() {
+    const cont = document.getElementById('songListContainer');
+    cont.innerHTML = '';
+    document.getElementById('songCountBadge').textContent = `${BeatmapManager.maps.length} Harita`;
+
+    BeatmapManager.maps.forEach((m, idx) => {
+      const rec = Storage.getScore(m.id);
+      const card = document.createElement('div');
+      card.className = 'song-card' + (idx === BeatmapManager.selectedIndex ? ' selected' : '');
+      card.innerHTML = `
+        <div>
+          <div style="font-size:17px; font-weight:800;">${m.title}</div>
+          <div style="font-size:12px; color:var(--muted); margin-top:2px;">
+            ${m.artist} • ${m.genre} • ${m.bpm} BPM
+          </div>
+        </div>
+        <div style="display:flex; align-items:center; gap:10px;">
+          <span class="diff-tag diff-${m.diff}">${m.diff} ★${m.stars.toFixed(1)}</span>
+          ${rec ? `<span style="font-weight:900; font-size:15px;" class="grade-${rec.grade}">${rec.grade}</span>` : ''}
+        </div>
+      `;
+      card.addEventListener('click', () => {
+        AudioEngine.init();
+        AudioEngine.playHit('whistle');
+        BeatmapManager.selectedIndex = idx;
+        this.renderSongList();
+        this.updateSongDetails();
+      });
+      card.addEventListener('dblclick', () => Game.startSelected());
+      cont.appendChild(card);
+    });
+  },
+
+  drawProceduralCover(map) {
+    const c = document.getElementById('coverCanvas');
+    const ctx = c.getContext('2d');
+    const w = c.width, h = c.height;
+    const g = ctx.createLinearGradient(0, 0, w, h);
+    g.addColorStop(0, map.palette[0]);
+    g.addColorStop(1, map.palette[1]);
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, w, h);
+
+    // Geometrik halkalar
+    ctx.strokeStyle = 'rgba(255,255,255,0.22)';
+    ctx.lineWidth = 3;
+    for (let i = 0; i < 4; i++) {
+      ctx.beginPath();
+      ctx.arc(w * 0.78, h * 0.5, 28 + i * 26, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.fillStyle = 'rgba(0,0,0,0.35)';
+    ctx.fillRect(0, h - 42, w, 42);
+    ctx.fillStyle = '#fff';
+    ctx.font = '800 14px Segoe UI, sans-serif';
+    ctx.fillText(`${map.genre.toUpperCase()}  •  ${map.objects.length} NESNE`, 14, h - 16);
+  },
+
+  updateSongDetails() {
+    const m = BeatmapManager.maps[BeatmapManager.selectedIndex];
+    if (!m) return;
+    this.drawProceduralCover(m);
+    document.getElementById('metaTitle').textContent = m.title;
+    document.getElementById('metaSub').textContent = `${m.artist} — [${m.diff}]`;
+    document.getElementById('metaBpm').textContent = m.bpm;
+    document.getElementById('metaDur').textContent = this.formatDur(m.duration);
+    document.getElementById('metaStars').textContent = `★ ${m.stars.toFixed(1)}`;
+    document.getElementById('metaFocus').textContent = m.focus;
+
+    const rec = Storage.getScore(m.id);
+    const gradeEl = document.getElementById('metaBestGrade');
+    gradeEl.className = 'grade-pill';
+    if (rec) {
+      document.getElementById('metaBestScore').textContent = rec.score.toLocaleString('tr-TR');
+      document.getElementById('metaBestAcc').textContent = `${rec.acc.toFixed(2)}% • ${rec.maxCombo}x Kombo`;
+      gradeEl.textContent = rec.grade;
+      gradeEl.classList.add('grade-' + rec.grade);
+    } else {
+      document.getElementById('metaBestScore').textContent = 'Henüz Oynanmadı';
+      document.getElementById('metaBestAcc').textContent = '';
+      gradeEl.textContent = '-';
+    }
+  },
+
+  selectRandomSong() {
+    if (BeatmapManager.maps.length <= 1) return;
+    BeatmapManager.selectedIndex = Math.floor(Math.random() * BeatmapManager.maps.length);
+    this.renderSongList();
+    this.updateSongDetails();
+  },
+
+  updateModsUI() {
+    document.querySelectorAll('.mod-chip').forEach(btn => {
+      btn.classList.toggle('active', Game.mods.has(btn.dataset.mod));
+    });
+    const mult = Game.getModMultiplier();
+    document.getElementById('modMultLabel').textContent =
+      Game.mods.has('AT') ? 'Çarpan: Skorsuz (Auto)' : `Çarpan: ${mult.toFixed(2)}×`;
+  },
+
+  showResults(failed, grade, acc) {
+    document.getElementById('resHeaderTitle').textContent = failed ? '💀 Harita Başarısız (Can Tükendi)' : '🏆 Harita Tamamlandı!';
+    document.getElementById('resSongName').textContent = `${Game.map.title} [${Game.map.diff}]`;
+    document.getElementById('resModsText').textContent = Game.mods.size ? 'Modlar: ' + Array.from(Game.mods).join(' + ') : 'Modsuz';
+    document.getElementById('resScore').textContent = Game.score.toLocaleString('tr-TR');
+    document.getElementById('resAcc').textContent = acc.toFixed(2) + '%';
+    document.getElementById('resMaxCombo').textContent = Game.maxCombo + 'x';
+    document.getElementById('res300').textContent = Game.counts[300];
+    document.getElementById('res100').textContent = Game.counts[100];
+    document.getElementById('res50').textContent = Game.counts[50];
+    document.getElementById('resMiss').textContent = Game.counts.miss;
+
+    const gEl = document.getElementById('resGrade');
+    gEl.textContent = grade;
+    gEl.className = 'result-grade-big grade-' + grade;
+
+    this.drawErrorGraph();
+    this.showScreen('resultScreen');
+  },
+
+  drawErrorGraph() {
+    const c = document.getElementById('errorGraphCanvas');
+    const ctx = c.getContext('2d');
+    const w = c.width, h = c.height;
+    ctx.clearRect(0, 0, w, h);
+
+    // Zaman bölgeleri
+    const mid = w / 2;
+    ctx.fillStyle = 'rgba(255,209,102,0.16)'; ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = 'rgba(6,214,160,0.18)';   ctx.fillRect(mid - w * 0.31, 0, w * 0.62, h);
+    ctx.fillStyle = 'rgba(0,229,255,0.22)';   ctx.fillRect(mid - w * 0.145, 0, w * 0.29, h);
+
+    // Merkez çizgisi (0ms)
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(mid - 1, 0, 2, h);
+
+    // Her vuruş sapmasını çiz
+    for (const ms of Game.hitErrors) {
+      const clamped = Math.max(-120, Math.min(120, ms));
+      const x = mid + (clamped / 120) * (w / 2 - 4);
+      const abs = Math.abs(ms);
+      ctx.fillStyle = abs <= 35 ? '#00e5ff' : (abs <= 75 ? '#06d6a0' : '#ffd166');
+      ctx.fillRect(x - 1.5, 10, 3, h - 20);
+    }
+  },
+
+  openSettings() {
+    const s = Storage.settings;
+    document.getElementById('setMasterVol').value = Math.round(s.masterVol * 100);
+    document.getElementById('valMasterVol').textContent = Math.round(s.masterVol * 100) + '%';
+    document.getElementById('setMusicVol').value = Math.round(s.musicVol * 100);
+    document.getElementById('valMusicVol').textContent = Math.round(s.musicVol * 100) + '%';
+    document.getElementById('setSfxVol').value = Math.round(s.sfxVol * 100);
+    document.getElementById('valSfxVol').textContent = Math.round(s.sfxVol * 100) + '%';
+    document.getElementById('setOffset').value = s.offsetMs;
+    document.getElementById('valOffset').textContent = `${s.offsetMs > 0 ? '+' : ''}${s.offsetMs} ms`;
+    document.getElementById('setBgDim').value = Math.round(s.bgDim * 100);
+    document.getElementById('valBgDim').textContent = Math.round(s.bgDim * 100) + '%';
+    document.getElementById('setCursorSize').value = Math.round(s.cursorSize * 100);
+    document.getElementById('valCursorSize').textContent = s.cursorSize.toFixed(1) + '×';
+    document.getElementById('bindK1').textContent = s.key1Label;
+    document.getElementById('bindK2').textContent = s.key2Label;
+    this.showScreen('settingsScreen');
+  },
+
+  bindSettingsControls() {
+    const bindRange = (id, lblId, fn) => {
+      document.getElementById(id).addEventListener('input', e => {
+        const v = Number(e.target.value);
+        document.getElementById(lblId).textContent = fn(v);
+        Storage.saveSettings();
+        AudioEngine.applyVolumes();
+      });
+    };
+    bindRange('setMasterVol', 'valMasterVol', v => { Storage.settings.masterVol = v / 100; return v + '%'; });
+    bindRange('setMusicVol', 'valMusicVol', v => { Storage.settings.musicVol = v / 100; return v + '%'; });
+    bindRange('setSfxVol', 'valSfxVol', v => { Storage.settings.sfxVol = v / 100; return v + '%'; });
+    bindRange('setOffset', 'valOffset', v => { Storage.settings.offsetMs = v; return `${v > 0 ? '+' : ''}${v} ms`; });
+    bindRange('setBgDim', 'valBgDim', v => { Storage.settings.bgDim = v / 100; return v + '%'; });
+    bindRange('setCursorSize', 'valCursorSize', v => { Storage.settings.cursorSize = v / 100; return (v / 100).toFixed(1) + '×'; });
+
+    ['bindK1', 'bindK2'].forEach(btnId => {
+      document.getElementById(btnId).addEventListener('click', () => {
+        this.listeningKeyBind = btnId;
+        const btn = document.getElementById(btnId);
+        btn.classList.add('listening');
+        btn.textContent = 'Tuşa Bas...';
+      });
+    });
+  },
+
+  finishKeyBind(e) {
+    e.preventDefault();
+    const label = e.key.length === 1 ? e.key.toUpperCase() : e.code.replace('Key', '');
+    const btn = document.getElementById(this.listeningKeyBind);
+    btn.classList.remove('listening');
+    btn.textContent = label;
+    if (this.listeningKeyBind === 'bindK1') {
+      Storage.settings.key1 = e.code; Storage.settings.key1Label = label;
+    } else {
+      Storage.settings.key2 = e.code; Storage.settings.key2Label = label;
+    }
+    Storage.saveSettings();
+    this.listeningKeyBind = null;
+  },
+
+  bindUploadControls() {
+    const dz = document.getElementById('dropZone');
+    const inp = document.getElementById('audioFileInput');
+    const status = document.getElementById('uploadStatus');
+
+    const processFile = async file => {
+      if (!file) return;
+      status.textContent = '⏳ Ses dosyası çözümleniyor ve ritim haritası çıkarılıyor...';
+      try {
+        const diff = document.getElementById('customDiffSelect').value;
+        const map = await BeatmapManager.createCustomMap(file, diff);
+        status.textContent = `✅ "${map.title}" hazır! (${map.objects.length} nesne üretildi)`;
+        setTimeout(() => {
+          status.textContent = '';
+          this.showScreen('songSelectScreen');
+        }, 700);
+      } catch (err) {
+        status.textContent = '❌ Ses dosyası okunamadı. Geçerli bir MP3/WAV/OGG seç.';
+      }
+    };
+
+    dz.addEventListener('click', () => inp.click());
+    inp.addEventListener('change', e => processFile(e.target.files[0]));
+    dz.addEventListener('dragover', e => { e.preventDefault(); dz.classList.add('dragover'); });
+    dz.addEventListener('dragleave', () => dz.classList.remove('dragover'));
+    dz.addEventListener('drop', e => {
+      e.preventDefault(); dz.classList.remove('dragover');
+      processFile(e.dataTransfer.files[0]);
+    });
+  },
+
+  openScores() {
+    const body = document.getElementById('scoresListBody');
+    body.innerHTML = '';
+    const entries = Object.values(Storage.scores).sort((a, b) => b.score - a.score);
+    if (!entries.length) {
+      body.innerHTML = '<div style="text-align:center; color:var(--muted); padding:24px;">Henüz kaydedilmiş bir skor yok. Bir harita oynayarak ilk rekorunu kır!</div>';
+    } else {
+      entries.forEach(r => {
+        const div = document.createElement('div');
+        div.className = 'score-item';
+        div.innerHTML = `
+          <div>
+            <div style="font-weight:800;">${r.title} <span style="color:var(--cyan); font-size:12px;">[${r.diff}]</span></div>
+            <div style="font-size:12px; color:var(--muted);">${r.acc.toFixed(2)}% • ${r.maxCombo}x Kombo ${r.mods ? '• ' + r.mods : ''}</div>
+          </div>
+          <div style="display:flex; align-items:center; gap:14px;">
+            <b style="font-size:18px;">${r.score.toLocaleString('tr-TR')}</b>
+            <span class="grade-pill grade-${r.grade}" style="width:36px; height:36px; font-size:17px;">${r.grade}</span>
+          </div>
+        `;
+        body.appendChild(div);
+      });
+    }
+    this.showScreen('scoresScreen');
+  }
+};
+
+/* ============================================================================
+   BAŞLATMA
+   ============================================================================ */
+Storage.init();
+BeatmapManager.init();
+Game.init();
+UI.init();
+</script>
+</body>
+</html>
